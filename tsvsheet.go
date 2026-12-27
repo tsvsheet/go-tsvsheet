@@ -168,9 +168,11 @@ const (
 // positive integer; anything else is constants.ErrInvalidValue.
 func ParseAddress(s AddressText) (Address, error) { return engine.ParseAddress(s) }
 
-// Check reports the static diagnostics of a parsed sheet: each unknown function
-// call. Syntax errors are already rejected by Parse, and every reference the
-// narrowed grammar admits is a valid A1 form, so Check never reports those.
+// Check reports the static diagnostics of a parsed sheet: each unknown function call,
+// each formula that Excel computes in another way, and each wrong or unused name. Syntax
+// errors are already rejected by Parse, and every reference the narrowed grammar admits
+// is a valid A1 form, so Check never reports those. [Document.View] reports the view
+// directives that it refuses.
 func Check(s Sheet) []Diagnostic { return engine.Check(s) }
 
 // Functions lists every callable builtin, lowercase and sorted — the
