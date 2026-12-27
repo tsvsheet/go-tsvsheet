@@ -36,8 +36,7 @@ func CompileExpr(src []byte) (Expr, error) {
 // literal coercion, range, dynamic-array, and error-value semantics; an
 // out-of-grid reference is #REF!; volatile functions read opts.At; opts.Limits
 // bounds allocations; and opts.Loader / opts.Fetcher gate SHEET and IMPORT*
-// exactly as in a compute pass — Eval and ComputeWith share the pass computer,
-// so they cannot diverge. Evaluation failures are error values, never Go
+// as in a compute pass — Eval and ComputeWith share the pass computer. Evaluation failures are error values, not Go
 // errors.
 func (e Expr) Eval(g Grid, opts ComputeOptions) Value {
 	return resolver{comp: passComputer(literalSheet(g), opts)}.eval(e.expr)

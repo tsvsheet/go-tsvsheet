@@ -5,43 +5,15 @@ import (
 	"time"
 )
 
-// excelEpoch is serial 0 (1899-12-30), so 1900-01-01 is serial 2. tsvsheet uses
-// a plain day count from this epoch (no 1900 leap-year bug).
-func excelEpoch() time.Time { return time.Date(1899, 12, 30, 0, 0, 0, 0, time.UTC) }
-
-// serialToTime converts a date serial to a UTC time.
-func serialToTime(serial floatVal) time.Time {
-	return excelEpoch().Add(time.Duration(float64(serial) * 24 * float64(time.Hour)))
-}
-
-// daySerial is the whole-day serial for a time's calendar date.
-func daySerial(t time.Time) floatVal {
-	date := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
-	return floatVal(math.Round(date.Sub(excelEpoch()).Hours() / 24))
-}
-
-// datetimeSerial is the serial including the time-of-day fraction.
-func datetimeSerial(t time.Time) floatVal {
-	moment := time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), t.Second(), 0, time.UTC)
-	return floatVal(moment.Sub(excelEpoch()).Hours() / 24)
-}
-
-// renderSerial renders a serial as an ISO date, adding a time when the serial
-// has a fractional part.
-func renderSerial(serial floatVal) string {
-	t := serialToTime(serial)
-	if float64(serial) == math.Trunc(float64(serial)) {
-		return t.Format("2006-01-02")
-	}
-	return t.Format("2006-01-02 15:04:05")
-}
-
 // argTime decodes the first argument as a date serial into a time; a
-// non-numeric argument is #VALUE!.
+// non-numeric argument is #VALUE!, and a serial that names no date is #NUM!.
 func argTime(args []Value) (time.Time, Value) {
 	serial, bad := args[0].asNumber()
 	if bad.isError() {
 		return time.Time{}, bad
+	}
+	if !isDateSerial(floatVal(serial)) {
+		return time.Time{}, errorValue(ErrNum)
 	}
 	return serialToTime(floatVal(serial)), Value{}
 }
@@ -120,26 +92,50 @@ func fnDate(args []Value) Value {
 	return dateValue(daySerial(t))
 }
 
-// threeInts reads the first three arguments as integers.
+// threeInts reads the first three arguments as calendar parts.
 func threeInts(args []Value) ([3]int, Value) {
 	var out [3]int
 	for i := range out {
-		n, bad := intArg(args[i])
+		n, bad := datePart(args[i])
 		if bad.isError() {
 			return out, bad
 		}
-		out[i] = int(n)
+		out[i] = n
 	}
 	return out, Value{}
 }
 
-// fnEdate is the date the given whole number of months from a serial.
+// datePart reads a year, month, day or month offset; one too large for any
+// calendar is #NUM!.
+func datePart(arg Value) (int, Value) {
+	n, bad := intArg(arg)
+	if bad.isError() {
+		return 0, bad
+	}
+	if n < -maxDatePart || n > maxDatePart {
+		return 0, errorValue(ErrNum)
+	}
+	return int(n), Value{}
+}
+
+// fnEdate is the date the given whole number of months from a serial. The day
+// of the month stays, except where the month is too short for it: one month
+// after January 31 is the last day of February, not a day in March.
 func fnEdate(args []Value) Value {
 	t, months, bad := timeAndOffset(args)
 	if bad.isError() {
 		return bad
 	}
-	return dateValue(daySerial(t.AddDate(0, months, 0)))
+	last := monthEnd(t, monthOffset(months))
+	return dateValue(daySerial(last) - floatVal(last.Day()-min(t.Day(), last.Day())))
+}
+
+// monthOffset is a number of whole months, which may be negative.
+type monthOffset int
+
+// monthEnd is the last day of the month that is offset months from t's month.
+func monthEnd(t time.Time, offset monthOffset) time.Time {
+	return time.Date(t.Year(), t.Month()+time.Month(offset)+1, 0, 0, 0, 0, 0, time.UTC)
 }
 
 // fnEomonth is the last day of the month, offset by whole months.
@@ -148,8 +144,7 @@ func fnEomonth(args []Value) Value {
 	if bad.isError() {
 		return bad
 	}
-	first := time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, months+1, 0)
-	return dateValue(daySerial(first.AddDate(0, 0, -1)))
+	return dateValue(daySerial(monthEnd(t, monthOffset(months))))
 }
 
 // timeAndOffset reads a serial and a whole-month offset.
@@ -158,11 +153,11 @@ func timeAndOffset(args []Value) (time.Time, int, Value) {
 	if bad.isError() {
 		return time.Time{}, 0, bad
 	}
-	months, bad := intArg(args[1])
+	months, bad := datePart(args[1])
 	if bad.isError() {
 		return time.Time{}, 0, bad
 	}
-	return t, int(months), Value{}
+	return t, months, Value{}
 }
 
 // fnDays is the number of days from the second date to the first.
@@ -175,13 +170,13 @@ func fnDays(args []Value) Value {
 	if bs.isError() {
 		return bs
 	}
-	return numberValue(floatVal(daySerial(serialToTime(floatVal(end))) - daySerial(serialToTime(floatVal(start)))))
+	return numberValue(floatVal(math.Floor(end) - math.Floor(start)))
 }
 
 // fnDatevalue parses an ISO date (YYYY-MM-DD) to a serial; a bad date is
 // #VALUE!.
 func fnDatevalue(args []Value) Value {
-	t, err := time.Parse("2006-01-02", argText(args, 0))
+	t, err := time.Parse(time.DateOnly, argText(args, 0))
 	if err != nil {
 		return errorValue(ErrValue)
 	}

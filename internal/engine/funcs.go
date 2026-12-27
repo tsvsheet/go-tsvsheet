@@ -6,10 +6,15 @@ import (
 	"github.com/tsvsheet/go-tsvsheet/internal/tsvt"
 )
 
-// evalCall dispatches a function call by case-insensitive name (ADR 0004 §2);
-// an unknown name is #NAME? and a call outside the function's arity bounds is
-// #VALUE!.
+// evalCall evaluates a function call within the result budgets.
 func (r resolver) evalCall(call tsvt.Call) Value {
+	return r.comp.limits.bounded(r.dispatchCall(call))
+}
+
+// dispatchCall dispatches a function call by case-insensitive name (ADR 0004
+// §2); an unknown name is #NAME? and a call outside the function's arity bounds
+// is #VALUE!.
+func (r resolver) dispatchCall(call tsvt.Call) Value {
 	name := funcName(strings.ToLower(call.Name))
 	if v, ok := r.evalLazy(name, call.Args); ok {
 		return v
@@ -109,7 +114,7 @@ func (r resolver) evalIf(args []tsvt.Expr) Value {
 	if len(args) != 3 {
 		return errorValue(ErrValue)
 	}
-	chosen, v := r.eval(args[0]).truthy()
+	chosen, v := r.argScalar(args[0]).truthy()
 	if v.isError() {
 		return v
 	}
@@ -156,7 +161,7 @@ var functions = map[string]function{
 	"asin":     {impl: unaryNumeric(mAsin), minArgs: 1, maxArgs: 1},
 	"acos":     {impl: unaryNumeric(mAcos), minArgs: 1, maxArgs: 1},
 	"atan":     {impl: unaryNumeric(mAtan), minArgs: 1, maxArgs: 1},
-	"atan2":    {impl: binaryNumeric(atan2Excel), minArgs: 2, maxArgs: 2},
+	"atan2":    {impl: fnAtan2, minArgs: 2, maxArgs: 2},
 	"sinh":     {impl: unaryNumeric(mSinh), minArgs: 1, maxArgs: 1},
 	"cosh":     {impl: unaryNumeric(mCosh), minArgs: 1, maxArgs: 1},
 	"tanh":     {impl: unaryNumeric(mTanh), minArgs: 1, maxArgs: 1},
@@ -183,10 +188,8 @@ var functions = map[string]function{
 	"mid":          {impl: fnMid, minArgs: 3, maxArgs: 3},
 	"exact":        {impl: fnExact, minArgs: 2, maxArgs: 2},
 	"t":            {impl: fnT, minArgs: 1, maxArgs: 1},
-	"concatenate":  {impl: fnConcatenate, spec: cellsRest, minArgs: 1, maxArgs: -1},
 	"find":         {impl: fnFind, minArgs: 2, maxArgs: 3},
 	"search":       {impl: fnSearch, minArgs: 2, maxArgs: 3},
-	"substitute":   {impl: fnSubstitute, minArgs: 3, maxArgs: 4},
 	"replace":      {impl: fnReplace, minArgs: 4, maxArgs: 4},
 	"char":         {impl: fnChar, minArgs: 1, maxArgs: 1},
 	"unichar":      {impl: fnChar, minArgs: 1, maxArgs: 1},
@@ -195,7 +198,6 @@ var functions = map[string]function{
 	"value":        {impl: fnValue, minArgs: 1, maxArgs: 1},
 	"regexmatch":   {impl: fnRegexMatch, minArgs: 2, maxArgs: 2},
 	"regexextract": {impl: fnRegexExtract, minArgs: 2, maxArgs: 2},
-	"regexreplace": {impl: fnRegexReplace, minArgs: 3, maxArgs: 3},
 
 	// Phase 4 — date & time (TODAY/NOW dispatch via the clock path).
 	"year":      {impl: fnYear, minArgs: 1, maxArgs: 1},
@@ -212,8 +214,8 @@ var functions = map[string]function{
 	"datevalue": {impl: fnDatevalue, minArgs: 1, maxArgs: 1},
 
 	// Phase 5 — lookup (VLOOKUP/HLOOKUP/INDEX/MATCH/ROWS/COLUMNS dispatch via
-	// the table path, which keeps a range's 2-D shape).
-	"choose": {impl: fnChoose, minArgs: 2, maxArgs: -1},
+	// the table path, which keeps a range's 2-D shape; CHOOSE via the
+	// conditional path, which evaluates only the chosen value).
 
 	// Phase 6 — statistical (COUNTIF/SUMIF/AVERAGEIF dispatch via the criteria
 	// path).

@@ -18,10 +18,16 @@ func (sp Span) contains(at Address) boolResult {
 	return boolResult(inRows && inCols)
 }
 
-// Precedents returns the cell and range references the formula at `at` reads,
-// as resolved spans in source order. A literal cell, an address off the grid,
-// or a formula with no references returns nil.
+// Precedents returns what the formula at `at` reads, as resolved spans: its cell
+// and range references in source order, then the cell behind each `@name`, since
+// a name is a dependency edge too (SPECIFICATION §7). A literal cell, an address
+// off the grid, or a formula that reads nothing returns nil.
 func (s Sheet) Precedents(at Address) []Span {
+	return s.precedents(at, collectBindings(s.rowsView()))
+}
+
+// precedents is Precedents under bindings collected once by the caller.
+func (s Sheet) precedents(at Address, names nameBindings) []Span {
 	cl, inGrid := s.at(rowIndex(at.Row), colIndex(at.Col))
 	if !inGrid || !cl.isFormula() {
 		return nil
@@ -30,6 +36,11 @@ func (s Sheet) Precedents(at Address) []Span {
 	walkRefs(cl.formula, func(ref tsvt.Reference) {
 		if span, ok := refSpan(ref); ok {
 			spans = append(spans, span)
+		}
+	})
+	walkNames(cl.formula, func(ref tsvt.NameRef) {
+		if bound, refusal := names.resolve(ref.Name); refusal == "" {
+			spans = append(spans, Span{From: bound, To: bound})
 		}
 	})
 	return spans
@@ -57,12 +68,13 @@ func refSpan(ref tsvt.Reference) (Span, boolResult) {
 	return Span{From: from, To: to}, true
 }
 
-// Dependents returns every formula cell whose references cover `at`, in
+// Dependents returns every formula cell whose references or names cover `at`, in
 // row-major order — the reverse edge of Precedents.
 func (s Sheet) Dependents(at Address) []Address {
+	names := collectBindings(s.rowsView())
 	var deps []Address
 	s.eachFormula(func(cell Address) {
-		if covers(s.Precedents(cell), at) {
+		if covers(s.precedents(cell, names), at) {
 			deps = append(deps, cell)
 		}
 	})

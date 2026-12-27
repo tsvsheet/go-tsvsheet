@@ -109,3 +109,50 @@ func TestMath_NonNumericIsValueError(t *testing.T) {
 		})
 	}
 }
+
+func TestMath_ExactPowersHaveWholeLogarithms(t *testing.T) {
+	t.Parallel()
+
+	cases := map[string]string{
+		`int(log(1000))`:    "3",
+		`int(log(1000,10))`: "3",
+		`int(log10(1000))`:  "3",
+		`int(log(8,2))`:     "3",
+		`int(log(125,5))`:   "3",
+		`int(log(243,3))`:   "5",
+		`log(0.001,10)`:     "-3",
+		`log(2,4)`:          "0.5",
+		`log(1,7)`:          "0",
+		`log(5,1)`:          "#DIV/0!",
+		`log(1,1)`:          "#DIV/0!",
+		`log(0)`:            "#NUM!",
+		`log(-1)`:           "#NUM!",
+		`log(2,0)`:          "#NUM!",
+		`log(2,-2)`:         "#NUM!",
+	}
+	for expr, want := range cases {
+		t.Run(expr, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, want, formula1(t, expr))
+		})
+	}
+}
+
+func TestMath_Atan2OfTheOriginHasNoAngle(t *testing.T) {
+	t.Parallel()
+
+	cases := map[string]string{
+		`atan2(0,0)`:        "#DIV/0!",
+		`atan2(1,0)`:        "0",
+		`atan2(0,1)=pi()/2`: "TRUE",
+		`atan2(-1,0)=pi()`:  "TRUE",
+		`atan2("x",1)`:      "#VALUE!",
+		`atan2(1,"x")`:      "#VALUE!",
+	}
+	for expr, want := range cases {
+		t.Run(expr, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, want, formula1(t, expr))
+		})
+	}
+}

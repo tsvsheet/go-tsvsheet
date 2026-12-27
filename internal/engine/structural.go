@@ -73,7 +73,7 @@ func (s Sheet) DeleteCol(at Address) Sheet {
 func insertLine(src [][]cell, at rowIndex) [][]cell {
 	out := make([][]cell, 0, len(src)+1)
 	out = append(out, src[:at]...)
-	out = append(out, make([]cell, widestRow(src)))
+	out = append(out, blankRow(colIndex(widestRow(src))))
 	return append(out, src[at:]...)
 }
 
@@ -97,11 +97,15 @@ func insertColumn(src [][]cell, at colIndex) [][]cell {
 	})
 }
 
-// deleteColumn removes column at from every row that reaches it.
+// deleteColumn removes column at from every row that reaches it. A row that
+// loses its only cell stays as a blank row, since only DeleteRow removes rows.
 func deleteColumn(src [][]cell, at colIndex) [][]cell {
 	return mapRows(src, func(row []cell) []cell {
 		if int(at) >= len(row) {
 			return row
+		}
+		if len(row) == 1 {
+			return blankRow(1)
 		}
 		return append(row[:at:at], row[at+1:]...)
 	})

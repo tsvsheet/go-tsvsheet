@@ -69,6 +69,7 @@ func (c computer) read(row rowIndex, col colIndex) Value {
 		return cached
 	case phaseVisiting:
 		return errorValue(ErrCirc)
+	case phaseUnvisited:
 	}
 	if !c.memo.admit(row, col) {
 		return errorValue(ErrLimit) // over the touched budget: refused BEFORE any fetch
@@ -78,9 +79,27 @@ func (c computer) read(row rowIndex, col colIndex) Value {
 		c.memo.finish(row, col, errorValue(ErrRef))
 		return errorValue(ErrRef)
 	}
-	result := c.evalCell(cl).asCellResult()
+	result := c.unblocked(Address{Row: int(row), Col: int(col)}, c.evalCell(cl).asCellResult())
 	c.memo.finish(row, col, result)
 	return result
+}
+
+// unblocked is a cell's result, or #SPILL! for an array whose spill is blocked
+// by an occupied cell. The refusal is decided here, where the cell gets its
+// value, so a formula that reads the cell sees the error the grid shows.
+func (c computer) unblocked(at Address, result Value) Value {
+	if result.isArray() && bool(c.sheet.spillBlocked(at, result.arr)) {
+		return errorValue(ErrSpill)
+	}
+	return result
+}
+
+// readReference is the value a reference to (row, col) reads: the value the
+// grid shows in that one cell. A cell that holds an array result shows its
+// top-left element, and the rest of the array belongs to the cells it spills
+// into.
+func (c computer) readReference(row rowIndex, col colIndex) Value {
+	return c.read(row, col).scalar()
 }
 
 // evalCell evaluates one cell: a literal parses to its value, a formula
@@ -137,7 +156,7 @@ func (r resolver) resolveName(ref tsvt.NameRef) Value {
 	if refusal != "" {
 		return errorValue(refusal)
 	}
-	return r.comp.read(rowIndex(at.Row), colIndex(at.Col))
+	return r.comp.readReference(rowIndex(at.Row), colIndex(at.Col))
 }
 
 // resolveSingle resolves a single-cell reference; an unaddressable position
@@ -151,7 +170,7 @@ func (r resolver) resolveSingle(cell tsvt.CellRef) cellset {
 	if !ok {
 		return cellset{values: []Value{refusalValue(ErrRef)}, isSingle: true}
 	}
-	return cellset{values: []Value{r.comp.read(rowIndex(at.Row), colIndex(at.Col))}, isSingle: true}
+	return cellset{values: []Value{r.comp.readReference(rowIndex(at.Row), colIndex(at.Col))}, isSingle: true}
 }
 
 // resolveMatrix resolves the rectangular hull of two A1 corners (`A1:B3`). When
@@ -181,32 +200,6 @@ func (r resolver) overBudget(a, b Address) boolResult {
 	return boolResult(r.comp.limits.spanTooLarge(resultDim(r1-r0+1), resultDim(c1-c0+1)))
 }
 
-// hull reads every cell in the inclusive rectangle spanned by a and b.
-func (r resolver) hull(a, b Address) []Value {
-	r0, r1 := ordered(gridPos(a.Row), gridPos(b.Row))
-	c0, c1 := ordered(gridPos(a.Col), gridPos(b.Col))
-	values := make([]Value, 0, int(r1-r0+1)*int(c1-c0+1))
-	for row := r0; row <= r1; row++ {
-		for col := c0; col <= c1; col++ {
-			values = append(values, r.comp.read(rowIndex(row), colIndex(col)))
-		}
-	}
-	return values
-}
-
-// rangeCorners resolves a local range's two corner addresses; a single-cell
-// reference is its own second corner. isAddressable is false when either corner is
-// unaddressable (a row below 1, or a column past the bound) — #REF! at the
-// caller.
-func rangeCorners(rangeRef tsvt.RangeRef) (from, to Address, isAddressable boolResult) {
-	from, fromOK := a1Address(rangeRef.From)
-	to, toOK := from, fromOK
-	if rangeRef.To != nil {
-		to, toOK = a1Address(*rangeRef.To)
-	}
-	return from, to, fromOK && toOK
-}
-
 // a1Address converts an A1 cell to a 0-based (row, col). ok is false for a row
 // below 1 (`A0`) and for a column-letter run past the addressable bound (no
 // grid can contain it, so it is out of every grid — #REF! at the caller); the
@@ -229,67 +222,4 @@ func ordered(x, y gridPos) (gridPos, gridPos) {
 		return x, y
 	}
 	return y, x
-}
-
-// argMatrix resolves an argument to a 2-D block of values: a range keeps its
-// rows×columns shape (for lookups), and an expression that evaluates to an
-// array contributes that shape — consumed exactly like a range, so
-// `index(sort(…), 2)` reads the sorted block (ADR 0004 §2 array-valued
-// arguments). Any other expression is a 1×1 block. refused is the wholesale
-// refusal to propagate when the range (or a nested consumer of one) could not
-// be resolved at all — returned out of band precisely so no caller can mistake
-// it for a block of one error cell and step over it.
-func (r resolver) argMatrix(arg tsvt.Expr) (block [][]Value, refused Value) {
-	if ref, isRef := arg.(tsvt.RefOperand); isRef {
-		m := r.rangeMatrix(ref.Ref)
-		if m[0][0].isRefusal() {
-			return nil, m[0][0]
-		}
-		return m, Value{}
-	}
-	return r.evalMatrix(arg)
-}
-
-// evalMatrix shapes a non-reference argument: an array keeps its shape, a
-// refusal propagated out of a nested call (sort over a refused range) stays a
-// refusal, anything else is a 1×1 block.
-func (r resolver) evalMatrix(arg tsvt.Expr) (block [][]Value, refused Value) {
-	v := r.eval(arg)
-	if v.isRefusal() {
-		return nil, v
-	}
-	switch v.kind {
-	case kindArray:
-		return v.arr, Value{}
-	default:
-		return [][]Value{{v}}, Value{}
-	}
-}
-
-// rangeMatrix resolves an A1 reference to its rows×columns of values; an
-// off-grid endpoint yields a 1×1 #REF! block. A `"file"!` qualifier reads the
-// block from another sheet.
-func (r resolver) rangeMatrix(ref tsvt.Reference) [][]Value {
-	rangeRef := ref.(tsvt.RangeRef)
-	if rangeRef.File != "" {
-		return r.foreignMatrix(rangeRef)
-	}
-	from, to, isAddressable := rangeCorners(rangeRef)
-	if !isAddressable {
-		return [][]Value{{refusalValue(ErrRef)}}
-	}
-	if r.overBudget(from, to) {
-		return [][]Value{{refusalValue(ErrLimit)}}
-	}
-	r0, r1 := ordered(gridPos(from.Row), gridPos(to.Row))
-	c0, c1 := ordered(gridPos(from.Col), gridPos(to.Col))
-	rows := make([][]Value, 0, r1-r0+1)
-	for row := r0; row <= r1; row++ {
-		cols := make([]Value, 0, c1-c0+1)
-		for col := c0; col <= c1; col++ {
-			cols = append(cols, r.comp.read(rowIndex(row), colIndex(col)))
-		}
-		rows = append(rows, cols)
-	}
-	return rows
 }

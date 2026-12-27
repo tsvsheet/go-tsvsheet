@@ -29,35 +29,18 @@ type skipEmpties bool
 // a formula joins is the text the grid shows.
 func joinText(args []Value, sep separator, isSkippingEmpties skipEmpties, limit byteBudget) Value {
 	var b strings.Builder
+	before := separator("") // the first piece has no separator before it
 	for _, arg := range args {
-		piece, isSkipped := foldPiece(arg, sep, isSkippingEmpties, writtenBytes(b.Len()))
-		if isSkipped {
+		piece := arg.String()
+		if bool(isSkippingEmpties) && piece == "" {
 			continue
 		}
-		if int64(b.Len())+int64(len(piece)) > int64(limit) {
+		if int64(b.Len())+int64(len(before))+int64(len(piece)) > int64(limit) {
 			return errorValue(ErrLimit) // result exceeds the byte budget
 		}
+		_, _ = b.WriteString(string(before))
 		_, _ = b.WriteString(piece)
+		before = sep
 	}
 	return stringValue(textVal(b.String()))
-}
-
-// writtenBytes is how much of the fold is already built — zero marks the first
-// operand, which takes no leading separator.
-type writtenBytes int
-
-// foldPiece renders one operand together with the separator that precedes it,
-// reporting a skip for an empty operand the caller asked to drop.
-func foldPiece(arg Value, sep separator, isSkippingEmpties skipEmpties, written writtenBytes) (string, boolResult) {
-	switch arg.kind {
-	case kindEmpty:
-		if bool(isSkippingEmpties) {
-			return "", true
-		}
-	default:
-	}
-	if written > 0 {
-		return string(sep) + arg.String(), false
-	}
-	return arg.String(), false
 }

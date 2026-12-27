@@ -21,9 +21,9 @@ func renderJSON(node jsonNode) string {
 		return jsonQuote(textVal(node.str))
 	case jsonArray:
 		return renderArray(node.arr)
-	default: // jsonObject
-		return renderObject(node.members)
+	case jsonObject:
 	}
+	return renderObject(node.members)
 }
 
 // boolLiteral is the JSON boolean literal.

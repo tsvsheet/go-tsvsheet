@@ -96,3 +96,45 @@ func TestLogic_Inspectors(t *testing.T) {
 	assert.Equal(t, "4", formula1(t, "type(TRUE)"))
 	assert.Equal(t, "16", formula1(t, "type(D1 / 0)"))
 }
+
+func TestLogic_ChooseEvaluatesOnlyTheChosenValue(t *testing.T) {
+	t.Parallel()
+
+	cases := map[string]string{
+		`choose(1,5,1/0)`:   "5",
+		`choose(2,1/0,"b")`: "b",
+		`choose(2,5,1/0)`:   "#DIV/0!",
+		`choose(0,5)`:       "#VALUE!",
+		`choose(2,5)`:       "#VALUE!",
+		`choose(1)`:         "#VALUE!",
+		`choose(1/0,5)`:     "#DIV/0!",
+		`choose(10^30,5)`:   "#VALUE!",
+		`choose(1.9,5,6)`:   "5",
+	}
+	for expr, want := range cases {
+		t.Run(expr, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, want, formula1(t, expr))
+		})
+	}
+}
+
+func TestLogic_ParityOfAnyMagnitude(t *testing.T) {
+	t.Parallel()
+
+	cases := map[string]string{
+		`isodd(3)`:    "TRUE",
+		`isodd(-3)`:   "TRUE",
+		`iseven(-2)`:  "TRUE",
+		`iseven(2.5)`: "TRUE", `isodd(3.9)`: "TRUE",
+		`isodd(10^21)`:  "FALSE",
+		`iseven(10^21)`: "TRUE",
+		`iseven(0)`:     "TRUE",
+	}
+	for expr, want := range cases {
+		t.Run(expr, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, want, formula1(t, expr))
+		})
+	}
+}

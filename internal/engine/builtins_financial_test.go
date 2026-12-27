@@ -45,3 +45,18 @@ func TestFinancial_Errors(t *testing.T) {
 		})
 	}
 }
+
+func TestFinancial_NpvAtMinusOneHundredPercent(t *testing.T) {
+	t.Parallel()
+
+	cases := map[string]string{
+		`npv(-1,5)`:   "#DIV/0!",
+		`npv(-0.5,1)`: "2",
+	}
+	for expr, want := range cases {
+		t.Run(expr, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, want, formula1(t, expr))
+		})
+	}
+}

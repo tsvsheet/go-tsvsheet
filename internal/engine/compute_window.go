@@ -56,14 +56,5 @@ func windowCellText(comp computer, at Address, cl cell) string {
 	if !cl.isFormula() {
 		return cl.text
 	}
-	v := comp.cellValue(rowIndex(at.Row), colIndex(at.Col), cl)
-	switch v.kind {
-	case kindArray:
-		if comp.sheet.spillBlocked(at, v.arr) {
-			return string(ErrSpill)
-		}
-		return v.String()
-	default:
-		return v.String()
-	}
+	return comp.cellValue(rowIndex(at.Row), colIndex(at.Col), cl).String()
 }

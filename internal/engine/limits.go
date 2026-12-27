@@ -96,6 +96,44 @@ func (l Limits) touchedBudget() cellBudget {
 	return cellBudget(l.ResultCells)
 }
 
+// byteBudget is the maximum number of bytes a string formula result may reach.
+type byteBudget int
+
+// textBudget is the byte ceiling of one text result.
+func (l Limits) textBudget() byteBudget { return byteBudget(l.ResultBytes) }
+
+// bounded is a function's result, or #LIMIT! when it is larger than one result
+// may be: a text over the byte budget, or an array over the cell budget. Every
+// call passes through here, so a builtin that grows its input a little (an
+// encoding, a transposed range) needs no check of its own; one that can grow it
+// without limit (REPT, SUBSTITUTE, a fold) also refuses before it builds.
+func (l Limits) bounded(result Value) Value {
+	switch result.kind {
+	case kindString:
+		return l.boundedText(result)
+	case kindArray:
+		return l.boundedArray(result)
+	case kindEmpty, kindNumber, kindBool, kindDate, kindError:
+	}
+	return result
+}
+
+// boundedText refuses a text over the byte budget.
+func (l Limits) boundedText(text Value) Value {
+	if byteBudget(len(text.str)) > l.textBudget() {
+		return errorValue(ErrLimit)
+	}
+	return text
+}
+
+// boundedArray refuses an array over the cell budget.
+func (l Limits) boundedArray(array Value) Value {
+	if l.tooManyCells(resultDim(len(array.arr)), resultDim(len(array.arr[0]))) {
+		return errorValue(ErrLimit)
+	}
+	return array
+}
+
 // resultDim is a row or column count of an array formula result.
 type resultDim int
 
@@ -155,4 +193,10 @@ func boundedInt(num floatVal) (int64, bool) {
 		return 0, false
 	}
 	return int64(truncated), true
+}
+
+// clampedInt truncates a float toward zero, moving a magnitude past the safe
+// range to the end of that range.
+func clampedInt(num floatVal) int64 {
+	return int64(min(max(num, -maxSafeMagnitude), maxSafeMagnitude))
 }

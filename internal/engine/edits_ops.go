@@ -27,12 +27,12 @@ type editParser func(at editLine, args []string) (editApply, error)
 // await their own ruling).
 var editParsers = map[string]editParser{
 	"setCell":      parseSetCell,
-	"insertRow":    rowOp(Document.InsertRow),
-	"deleteRow":    rowOp(Document.DeleteRow),
-	"duplicateRow": rowOp(Document.DuplicateRow),
-	"insertCol":    colOp(Document.InsertCol),
-	"deleteCol":    colOp(Document.DeleteCol),
-	"duplicateCol": colOp(Document.DuplicateCol),
+	"insertRow":    rowOp(Document.rowInserted),
+	"deleteRow":    rowOp(Document.rowDeleted),
+	"duplicateRow": rowOp(Document.rowDuplicated),
+	"insertCol":    colOp(Document.colInserted),
+	"deleteCol":    colOp(Document.colDeleted),
+	"duplicateCol": colOp(Document.colDuplicated),
 	"fill":         parseFill,
 	"paste":        parsePaste,
 }
@@ -107,7 +107,7 @@ func rowOp(method func(Document, Address) Document) editParser {
 		if err != nil {
 			return nil, err
 		}
-		return func(d Document, _ Limits) (Document, error) { return method(d, row), nil }, nil
+		return func(d Document, _ Limits) (Document, error) { return readable(method(d, row)) }, nil
 	}
 }
 
@@ -121,7 +121,7 @@ func colOp(method func(Document, Address) Document) editParser {
 		if err != nil {
 			return nil, err
 		}
-		return func(d Document, _ Limits) (Document, error) { return method(d, col), nil }, nil
+		return func(d Document, _ Limits) (Document, error) { return readable(method(d, col)) }, nil
 	}
 }
 
@@ -153,12 +153,12 @@ func parseFill(at editLine, args []string) (editApply, error) {
 		return nil, err
 	}
 	return func(d Document, limits Limits) (Document, error) {
-		// Document.Fill takes no limits, so the bound is enforced here —
+		// A fill takes no limits, so the bound is enforced here —
 		// otherwise one short line could grow the grid without ceiling.
 		if err := withinGrid(to, limits); err != nil {
 			return Document{}, err
 		}
-		return d.Fill(from, to), nil
+		return readable(d.filled(from, to))
 	}, nil
 }
 

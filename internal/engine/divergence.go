@@ -213,9 +213,9 @@ func isArithmetic(op tsvt.BinaryOp) bool {
 	switch op {
 	case tsvt.OpAdd, tsvt.OpSub, tsvt.OpMul, tsvt.OpDiv, tsvt.OpPow:
 		return true
-	default:
-		return false
+	case tsvt.OpCat, tsvt.OpEq, tsvt.OpNe, tsvt.OpLt, tsvt.OpLe, tsvt.OpGt, tsvt.OpGe:
 	}
+	return false
 }
 
 // percentDivisor is what a postfix percent divides by: `100%` is 1.

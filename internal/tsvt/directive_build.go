@@ -37,17 +37,23 @@ func buildItem(ctx grammar.IItemContext, axis Axis) (Item, error) {
 // mistake than an intent: a directive that declares nothing is written by
 // omitting the line.
 func buildCount(ctx grammar.ICountCallContext) (Item, error) {
-	switch name := funcName(ctx.NAME().GetText()); name {
+	name := funcName(ctx.NAME().GetText())
+	switch name {
 	case fnCount:
+		return countItem(ctx.Offset())
 	case fnRange:
 		// `range(40)` has a count's shape; say which spelling was meant.
 		n := ctx.Offset().GetText()
 		return Item{}, constants.ErrInvalidValue.With(nil, "item", ctx.GetText(),
 			"hint", "a range takes colon spans: range("+n+":"+n+")")
-	default:
-		return Item{}, unknownItem(name)
+	case fnRows, fnCols: // axes, not items
 	}
-	n, err := offsetOf(ctx.Offset())
+	return Item{}, unknownItem(name)
+}
+
+// countItem converts the operand of a count.
+func countItem(ctx grammar.IOffsetContext) (Item, error) {
+	n, err := offsetOf(ctx)
 	if err != nil {
 		return Item{}, err
 	}
@@ -57,12 +63,17 @@ func buildCount(ctx grammar.ICountCallContext) (Item, error) {
 // buildRange converts `range(a:b, …)`, validating every span against the axis
 // and for direction.
 func buildRange(ctx grammar.IRangeCallContext, axis Axis) (Item, error) {
-	switch name := funcName(ctx.NAME().GetText()); name {
+	name := funcName(ctx.NAME().GetText())
+	switch name {
 	case fnRange:
-	default:
-		return Item{}, unknownItem(name)
+		return rangeItem(ctx.AllSpan(), axis)
+	case fnRows, fnCols, fnCount: // a count takes one number, not a span
 	}
-	parsed := ctx.AllSpan()
+	return Item{}, unknownItem(name)
+}
+
+// rangeItem converts the spans of a range.
+func rangeItem(parsed []grammar.ISpanContext, axis Axis) (Item, error) {
 	spans := make([]Span, 0, len(parsed))
 	for _, ctx := range parsed {
 		span, err := buildSpan(ctx, axis)

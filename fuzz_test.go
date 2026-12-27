@@ -3,6 +3,7 @@ package tsvsheet_test
 import (
 	"bytes"
 	"io"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -176,7 +177,8 @@ func FuzzOpenSheet(f *testing.F) {
 		limits := tsvsheet.DefaultLimits()
 		limits.ResidentCells = resident
 		sheet, windowed, err := tsvsheet.OpenSheet(
-			tsvsheet.ByteSource{ReadAt: bytes.NewReader(data), Size: int64(len(data))}, limits)
+			tsvsheet.ByteSource{ReadAt: bytes.NewReader(data), Size: int64(len(data))}, limits,
+		)
 		if err != nil {
 			return
 		}
@@ -218,7 +220,8 @@ func FuzzComputeRows(f *testing.F) {
 		limits := tsvsheet.DefaultLimits()
 		limits.ResidentCells = 1 // force the windowed capability
 		_, windowed, err := tsvsheet.OpenSheet(
-			tsvsheet.ByteSource{ReadAt: bytes.NewReader(data), Size: int64(len(data))}, limits)
+			tsvsheet.ByteSource{ReadAt: bytes.NewReader(data), Size: int64(len(data))}, limits,
+		)
 		if err != nil || windowed == nil {
 			return
 		}
@@ -242,6 +245,10 @@ func FuzzComputeRows(f *testing.F) {
 			return // volatile draws follow WINDOW evaluation order by documented
 			// contract — resident parity is unsound for them (per-window
 			// determinism was already asserted above)
+		}
+		if bytes.Count(data, []byte("|@")) > limits.ResidentCells {
+			return // more name declarations than the forced resident budget: every
+			// use of a name is then #LIMIT! in a window — documented
 		}
 		resident := parsed.ComputeWith(opts)
 		source, err := windowed.Rows(from, n)
@@ -267,6 +274,47 @@ func FuzzComputeRows(f *testing.F) {
 					)
 				}
 			}
+		}
+	})
+}
+
+// FuzzApplyReadsBack states what every accepted edit owes the file: the text of
+// the edited document parses, and parses to the same document. A row that the
+// edit turned into a comment, a cell that became two, or a formula rendered in a
+// form the grammar does not read all break it.
+func FuzzApplyReadsBack(f *testing.F) {
+	for _, seed := range [][2]string{
+		{"a\t#.x\n#!b\t2\n", "deleteCol\tA\n"},
+		{"a\n#!x\n", "deleteRow\t1\n"},
+		{"#.hide\trows(range(2:2))\nx\ny\n", "deleteRow\t2\n"},
+		{"#.freeze\tcols(count(-1))\n1\t=A1 | sha256()\t=LOG10(A1)\n", "insertRow\t1\ninsertCol\tB\n"},
+		{"1\t=-(A1^2)%\t=(A1 | len()) + 1\t=2^(-A1)^2 |@ named(Total)\n", "duplicateRow\t1\nfill\tB1\tB2:D3\n"},
+		{"=\"a\"&A1&$B$2\t=if(A1=1,-A1,+B2) <> 2\n", "duplicateCol\tA\ndeleteCol\tB\n"},
+		{"1\r2\n", "setCell\tA1\tx\ry\npaste\tA1\tA1\tMQkyCjMJNA==\n"},
+	} {
+		f.Add([]byte(seed[0]), []byte(seed[1]))
+	}
+	limits := tsvsheet.BrowserLimits()
+	limits.GridDim = 64
+	f.Fuzz(func(t *testing.T, src, batch []byte) {
+		doc, err := tsvsheet.ParseDocument(src)
+		if err != nil {
+			return
+		}
+		edits, err := tsvsheet.ParseEdits(batch)
+		if err != nil {
+			return
+		}
+		edited, err := tsvsheet.Apply(doc, edits, limits)
+		if err != nil {
+			return
+		}
+		again, err := tsvsheet.ParseDocument(edited.Text())
+		if err != nil {
+			t.Fatalf("the edited document does not parse: %v\n%q", err, edited.Text())
+		}
+		if !reflect.DeepEqual(again.Sheet().Source(), edited.Sheet().Source()) {
+			t.Fatalf("the edited document reads back as other rows: %q", edited.Text())
 		}
 	})
 }

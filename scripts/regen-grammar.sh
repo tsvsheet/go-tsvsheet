@@ -10,7 +10,7 @@
 # generated parser is committed, so ordinary `go build`/`go test` stay
 # Docker-free; only a grammar bump runs this. Bump GRAMMAR_REF to adopt a new
 # grammar version.
-set -euo pipefail
+set -o errexit -o nounset -o pipefail
 
 repo="${GRAMMAR_REPO:-tsvsheet/tsvsheet}"
 ref="${GRAMMAR_REF:?set GRAMMAR_REF to the tsvsheet grammar commit SHA or tag to pin}"

@@ -1,0 +1,4 @@
+go test fuzz v1
+[]byte("=@equ|@qe\n3)=sequ|@ecu")
+int(0)
+int(141)

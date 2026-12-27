@@ -32,7 +32,7 @@ func (r resolver) eval(expr tsvt.Expr) Value {
 // evalPercent applies a postfix percent: `50%` is 0.5. A non-numeric operand is
 // #VALUE!; an error propagates.
 func (r resolver) evalPercent(e tsvt.Percent) Value {
-	n, v := r.eval(e.X).asNumber()
+	n, v := r.argScalar(e.X).asNumber()
 	if v.isError() {
 		return v
 	}
@@ -42,7 +42,7 @@ func (r resolver) evalPercent(e tsvt.Percent) Value {
 // evalUnary applies a unary sign; a non-numeric operand is #VALUE!, an error
 // propagates.
 func (r resolver) evalUnary(e tsvt.Unary) Value {
-	n, v := r.eval(e.X).asNumber()
+	n, v := r.argScalar(e.X).asNumber()
 	if v.isError() {
 		return v
 	}
@@ -55,11 +55,11 @@ func (r resolver) evalUnary(e tsvt.Unary) Value {
 // evalBinary evaluates a binary operation, propagating an error operand before
 // dispatching comparison, text concatenation, or arithmetic.
 func (r resolver) evalBinary(e tsvt.Binary) Value {
-	left := r.eval(e.Left)
+	left := r.argScalar(e.Left)
 	if left.isError() {
 		return left
 	}
-	right := r.eval(e.Right)
+	right := r.argScalar(e.Right)
 	if right.isError() {
 		return right
 	}
@@ -67,7 +67,7 @@ func (r resolver) evalBinary(e tsvt.Binary) Value {
 	case isComparison(e.Op):
 		return compare(e.Op, left, right)
 	case e.Op == tsvt.OpCat:
-		return stringValue(textVal(left.String() + right.String()))
+		return joinText([]Value{left, right}, "", false, r.comp.limits.textBudget())
 	default:
 		return arithmetic(e.Op, left, right)
 	}
@@ -78,9 +78,9 @@ func isComparison(op tsvt.BinaryOp) bool {
 	switch op {
 	case tsvt.OpEq, tsvt.OpNe, tsvt.OpLt, tsvt.OpLe, tsvt.OpGt, tsvt.OpGe:
 		return true
-	default:
-		return false
+	case tsvt.OpAdd, tsvt.OpSub, tsvt.OpMul, tsvt.OpDiv, tsvt.OpPow, tsvt.OpCat:
 	}
+	return false
 }
 
 // arithmetic applies a multiplicative/additive operator over numeric operands
@@ -110,10 +110,11 @@ func apply(op tsvt.BinaryOp, l, r floatVal) Value {
 	case tsvt.OpSub:
 		return mathResult(l - r)
 	case tsvt.OpPow:
-		return mathResult(power(l, r))
-	default: // OpDiv
-		return divide(l, r)
+		return mathResult(mPow(l, r))
+	case tsvt.OpDiv,
+		tsvt.OpCat, tsvt.OpEq, tsvt.OpNe, tsvt.OpLt, tsvt.OpLe, tsvt.OpGt, tsvt.OpGe: // evalBinary answers these
 	}
+	return divide(l, r)
 }
 
 // divide applies division, yielding #DIV/0! on a zero divisor and #NUM! on a

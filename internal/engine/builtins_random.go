@@ -120,11 +120,11 @@ func (r resolver) randBetween(args []tsvt.Expr) Value {
 	if len(args) != 2 {
 		return errorValue(ErrValue)
 	}
-	lo, bad := r.eval(args[0]).asNumber()
+	lo, bad := r.argScalar(args[0]).asNumber()
 	if bad.isError() {
 		return bad
 	}
-	hi, bad := r.eval(args[1]).asNumber()
+	hi, bad := r.argScalar(args[1]).asNumber()
 	if bad.isError() {
 		return bad
 	}

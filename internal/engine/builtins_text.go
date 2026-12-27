@@ -3,6 +3,7 @@ package engine
 import (
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // intArg reads a value as a (truncated) character position/count; a non-numeric
@@ -49,8 +50,10 @@ func fnProper(args []Value) Value {
 }
 
 // fnTrim removes leading/trailing spaces and collapses interior runs to one.
+// Only the space character counts, as in Excel: a no-break space is text.
 func fnTrim(args []Value) Value {
-	return stringValue(textVal(strings.Join(strings.Fields(argText(args, 0)), " ")))
+	words := strings.FieldsFunc(argText(args, 0), func(r rune) bool { return r == ' ' })
+	return stringValue(textVal(strings.Join(words, " ")))
 }
 
 // fnClean removes non-printable (control) characters.
@@ -125,9 +128,6 @@ func fnMid(args []Value) Value {
 	return stringValue(textVal(runes[from:to]))
 }
 
-// byteBudget is the maximum number of bytes a string formula result may reach.
-type byteBudget int
-
 // repeatText repeats text a whole number of times (Excel REPT); a negative
 // count is #VALUE!, and a result exceeding the byte budget is #LIMIT! — a
 // budget refusal, not a type error (SPECIFICATION §6). REPT dispatches lazily
@@ -154,124 +154,17 @@ func fnExact(args []Value) Value {
 
 // fnT is the operand's text if it is text, else the empty string.
 func fnT(args []Value) Value {
-	switch args[0].kind {
-	case kindString:
-		return args[0]
-	default:
-		return stringValue("")
-	}
+	return stringValue(textVal(args[0].str))
 }
 
-// fnConcatenate joins the text forms of its operands (Excel CONCATENATE).
-func fnConcatenate(args []Value) Value {
-	var b strings.Builder
-	for i := range args {
-		_, _ = b.WriteString(argText(args, argCount(i)))
-	}
-	return stringValue(textVal(b.String()))
-}
-
-// fnFind and fnSearch report the 1-based position of a substring; FIND is
-// case-sensitive, SEARCH is not. Not found is #VALUE!.
-func fnFind(args []Value) Value   { return locate(args, true) }
-func fnSearch(args []Value) Value { return locate(args, false) }
-
-// locate finds needle in haystack from an optional 1-based start (default 1).
-func locate(args []Value, isCaseSensitive boolResult) Value {
-	needle, haystack := argText(args, 0), argText(args, 1)
-	if !isCaseSensitive {
-		needle, haystack = strings.ToLower(needle), strings.ToLower(haystack)
-	}
-	start, bad := startArg(args)
-	if bad.isError() {
-		return bad
-	}
-	if int(start) > len(haystack) {
-		return errorValue(ErrValue)
-	}
-	idx := strings.Index(haystack[start:], needle)
-	if idx < 0 {
-		return errorValue(ErrValue)
-	}
-	return numberValue(floatVal(int(start) + idx + 1))
-}
-
-// startArg reads the optional 1-based start position (default 1) as a 0-based
-// offset; a start below 1 is #VALUE!.
-func startArg(args []Value) (charPos, Value) {
-	if len(args) < 3 {
-		return 0, Value{}
-	}
-	n, bad := intArg(args[2])
-	if bad.isError() {
-		return 0, bad
-	}
-	if n < 1 {
-		return 0, errorValue(ErrValue)
-	}
-	return n - 1, Value{}
-}
-
-// fnSubstitute replaces occurrences of old with new in text; every occurrence
-// unless a 1-based instance number is given.
-func fnSubstitute(args []Value) Value {
-	text, old, replacement := argText(args, 0), argText(args, 1), argText(args, 2)
-	if len(args) < 4 {
-		return stringValue(textVal(strings.ReplaceAll(text, old, replacement)))
-	}
-	nth, bad := intArg(args[3])
-	if bad.isError() {
-		return bad
-	}
-	return stringValue(substituteNth(textVal(text), textVal(old), textVal(replacement), nth))
-}
-
-// substituteNth replaces only the nth (1-based) occurrence of old.
-func substituteNth(text, old, replacement textVal, nth charPos) textVal {
-	if nth < 1 || old == "" {
-		return text
-	}
-	whole := string(text)
-	idx := 0
-	for count := charPos(0); ; count++ {
-		at := strings.Index(whole[idx:], string(old))
-		if at < 0 {
-			return text
-		}
-		idx += at
-		if count+1 == nth {
-			return textVal(whole[:idx] + string(replacement) + whole[idx+len(old):])
-		}
-		idx += len(old)
-	}
-}
-
-// fnReplace replaces length characters of text starting at the 1-based start.
-func fnReplace(args []Value) Value {
-	runes := []rune(argText(args, 0))
-	start, bad := intArg(args[1])
-	if bad.isError() {
-		return bad
-	}
-	length, bad := intArg(args[2])
-	if bad.isError() {
-		return bad
-	}
-	if start < 1 || length < 0 {
-		return errorValue(ErrValue)
-	}
-	from := clampPos(start-1, charPos(len(runes)))
-	to := clampPos(from+length, charPos(len(runes)))
-	return stringValue(textVal(string(runes[:from]) + argText(args, 3) + string(runes[to:])))
-}
-
-// fnChar and fnCode convert between a character and its code point.
+// fnChar and fnCode convert between a character and its code point. A number
+// that is no character — a surrogate half included — is #VALUE!.
 func fnChar(args []Value) Value {
 	code, bad := intArg(args[0])
 	if bad.isError() {
 		return bad
 	}
-	if code < 1 || int(code) > unicode.MaxRune {
+	if code < 1 || code > unicode.MaxRune || !utf8.ValidRune(rune(code)) {
 		return errorValue(ErrValue)
 	}
 	return stringValue(textVal(rune(code)))
@@ -285,13 +178,15 @@ func fnCode(args []Value) Value {
 	return numberValue(floatVal(runes[0]))
 }
 
-// fnValue parses text as a number; non-numeric text is #VALUE!.
+// fnValue is a number itself, a date's serial, or the number a text names; any
+// other text is #VALUE!.
 func fnValue(args []Value) Value {
-	v := value(textVal(strings.TrimSpace(argText(args, 0))))
-	switch v.kind {
-	case kindNumber:
-		return v
-	default:
+	if args[0].isNumeric() {
+		return numberValue(floatVal(args[0].num))
+	}
+	n, isNumber := decimalNumber(textVal(strings.TrimSpace(argText(args, 0))))
+	if !isNumber {
 		return errorValue(ErrValue)
 	}
+	return numberValue(n)
 }

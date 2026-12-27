@@ -95,10 +95,8 @@ func (r resolver) spanArg(arg tsvt.Expr) (windowSpan, Value) {
 func seriesNumbers(cells []Value) ([]float64, Value) {
 	nums := make([]float64, len(cells))
 	for i, cell := range cells {
-		switch cell.kind {
-		case kindEmpty:
+		if cell.isEmpty() {
 			return nil, errorValue(ErrValue)
-		default:
 		}
 		n, bad := cell.asNumber()
 		if bad.isError() {

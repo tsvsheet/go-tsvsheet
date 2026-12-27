@@ -94,10 +94,6 @@ func boolValue(isTrue boolResult) Value {
 	return Value{kind: kindBool, num: 0}
 }
 
-// dateValue wraps a date/time serial number; it renders as an ISO date and
-// coerces to its serial in arithmetic.
-func dateValue(serial floatVal) Value { return Value{kind: kindDate, num: float64(serial)} }
-
 // errorValue wraps an error value.
 func errorValue(e ErrorValue) Value { return Value{kind: kindError, str: string(e)} }
 
@@ -164,6 +160,25 @@ func isErrorCode(raw textVal) bool {
 // isError reports whether the value is an error value.
 func (v Value) isError() bool { return v.kind == kindError }
 
+// isEmpty reports whether the value is the empty cell.
+func (v Value) isEmpty() bool { return v.kind == kindEmpty }
+
+// isArray reports whether the value is a dynamic-array result.
+func (v Value) isArray() bool { return v.kind == kindArray }
+
+// isNumeric reports whether the value is a number: a plain one, or a date,
+// which is a number that renders as a calendar date.
+func (v Value) isNumeric() bool { return v.kind == kindNumber || v.kind == kindDate }
+
+// scalar is the value in a scalar context: an array reduces to its top-left
+// element, any other value is itself.
+func (v Value) scalar() Value {
+	if v.isArray() {
+		return v.arr[0][0]
+	}
+	return v
+}
+
 // String renders a Value as its cell text: empty is "", a number is formatted
 // without a trailing zero fraction, a string is itself, an error is its code.
 func (v Value) String() string {
@@ -181,9 +196,9 @@ func (v Value) String() string {
 		return v.arr[0][0].String()
 	case kindString, kindError:
 		return v.str
-	default:
-		return ""
+	case kindEmpty:
 	}
+	return ""
 }
 
 // asNumber coerces the value to a float for arithmetic: empty is 0, a number is
@@ -196,13 +211,11 @@ func (v Value) asNumber() (float64, Value) {
 		return 0, emptyValue()
 	case kindNumber, kindBool, kindDate:
 		return v.num, v
-	case kindArray:
-		return v.arr[0][0].asNumber()
 	case kindError:
 		return 0, v
-	default: // kindString
-		return 0, errorValue(ErrValue)
+	case kindString, kindArray: // argScalar reduced an array before it came here
 	}
+	return 0, errorValue(ErrValue)
 }
 
 // truthy evaluates §-`if` truthiness (ADR 0003 rule 9): a number is true iff
@@ -216,17 +229,9 @@ func (v Value) truthy() (bool, Value) {
 		return v.num != 0, v
 	case kindString:
 		return v.str != "", v
-	case kindArray:
-		return v.arr[0][0].truthy()
-	default:
-		return false, v
+	case kindEmpty, kindArray: // argScalar reduced an array before it came here
 	}
-}
-
-// round rounds half away from zero to the given number of decimal places.
-func round(n floatVal, places decimalPlaces) float64 {
-	scale := math.Pow(10, float64(places))
-	return math.Round(float64(n)*scale) / scale
+	return false, v
 }
 
 // decimalNumber reads a cell as a decimal number, refusing the spellings Go

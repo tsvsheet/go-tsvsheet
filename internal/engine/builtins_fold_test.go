@@ -88,3 +88,21 @@ func TestTextJoin_IsAKnownFunction(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Empty(t, engine.Check(sheet), "neither fold may be reported as an unknown function")
 }
+
+func TestFold_TextjoinKeepsEachBlankItIsAskedToKeep(t *testing.T) {
+	t.Parallel()
+
+	cases := map[string]string{
+		`textjoin(",",FALSE,"","a","b")`:   ",a,b",
+		`textjoin(",",FALSE,"a","","b")`:   "a,,b",
+		`textjoin(",",FALSE,"","")`:        ",",
+		`textjoin(",",FALSE,"")`:           "",
+		`textjoin(",",TRUE,"","a","","b")`: "a,b",
+	}
+	for expr, want := range cases {
+		t.Run(expr, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, want, formula1(t, expr))
+		})
+	}
+}

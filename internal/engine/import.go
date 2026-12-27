@@ -113,31 +113,43 @@ func (r resolver) evalImport(name funcName, args []tsvt.Expr) (Value, boolResult
 	if len(args) != 1 {
 		return errorValue(ErrValue), true
 	}
-	url := r.eval(args[0])
+	url := r.argScalar(args[0])
 	if url.isError() {
 		return url, true
 	}
-	return r.fetchImport(ImportURL(url.String()), media), true
+	imported, _, err := r.fetchImport(ImportURL(url.String()), media)
+	if err != nil {
+		return errorValue(ErrImport), true
+	}
+	return imported, true
 }
 
-// fetchImport fetches url and parses the response into the import's value. A nil
-// Fetcher (the plain Compute path, or a frontend that has not enabled imports)
-// disables imports; a fetch error or a Content-Type outside the accept set —
-// the requested vendor type or a standard tabular type — is #IMPORT! (ADR 0006
-// §2, §4; ADR 0010 §1).
-func (r resolver) fetchImport(url ImportURL, media MediaType) Value {
+// fetchImport fetches url and shapes the response into the import's value,
+// reporting also the location the fetcher reached. A nil Fetcher (the plain
+// Compute path, or a frontend that has not enabled imports) disables imports.
+// Every failure — the fetch, a Content-Type outside the accept set (the
+// requested vendor type or a standard tabular type), an unreadable
+// body, a grid of another shape — is an error that says which one it was: the cell shows
+// #IMPORT! for all of them, and the trace shows the reason (ADR 0006 §2, §4;
+// ADR 0010 §1).
+func (r resolver) fetchImport(url ImportURL, media MediaType) (Value, ImportURL, error) {
 	if r.comp.fetcher == nil {
-		return errorValue(ErrImport)
+		return Value{}, "", constants.ErrImport.With(nil, "reason", "imports are disabled")
 	}
 	res, err := r.comp.fetcher.Fetch(url, media)
 	if err != nil {
-		return errorValue(ErrImport)
+		return Value{}, res.URL, err
 	}
 	received := res.ContentType.base()
 	if !acceptable(received, media) {
-		return errorValue(ErrImport)
+		return Value{}, res.URL, constants.ErrImport.With(nil, "wanted", string(media), "received", string(received))
 	}
-	return parseImport(res.Body, received, media, r.comp.limits)
+	grid, err := readImport(res.Body, received)
+	if err != nil {
+		return Value{}, res.URL, err
+	}
+	shaped, err := shapeImport(importCells(grid), media, r.comp.limits)
+	return shaped, res.URL, err
 }
 
 // base strips any media-type parameters (`; charset=utf-8`) and normalizes
@@ -154,30 +166,20 @@ func acceptable(received, media MediaType) boolResult {
 	return received == media || received == mediaTSV || received == mediaCSV
 }
 
-// parseImport parses a fetched body as a values-only grid — by the reader the
-// received base media type selects (ADR 0010 §3) — and shapes it to the
-// requested media type. A read failure or an empty grid is #IMPORT!.
-func parseImport(body []byte, received, media MediaType, limits Limits) Value {
-	grid, err := readImport(body, received)
-	if err != nil {
-		return errorValue(ErrImport)
-	}
-	cells := importCells(grid)
-	if len(cells) == 0 {
-		return errorValue(ErrImport)
-	}
-	return shapeImport(cells, media, limits)
-}
-
 // readImport reads a fetched body into a raw grid: a text/csv body via RFC 4180
 // (ragged rows tolerated here — shapeImport enforces rectangularity), anything
 // else via the engine's TSV reader (ADR 0010 §3).
 func readImport(body []byte, received MediaType) (Grid, error) {
 	switch received {
 	case mediaCSV:
-	default:
-		return ReadTSV(bytes.NewReader(body))
+		return readCSV(body)
+	case mediaTSV, mediaSheet, mediaCell, mediaRow, mediaColumn, mediaRange:
 	}
+	return ReadTSV(bytes.NewReader(body))
+}
+
+// readCSV reads an RFC 4180 body into a raw grid, ragged rows included.
+func readCSV(body []byte) (Grid, error) {
 	reader := csv.NewReader(bytes.NewReader(body))
 	reader.FieldsPerRecord = -1
 	records, err := reader.ReadAll()

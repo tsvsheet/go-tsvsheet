@@ -29,7 +29,7 @@ func (r resolver) evalIsnow(args []tsvt.Expr) Value {
 	if len(args) != 1 {
 		return errorValue(ErrValue)
 	}
-	pattern := r.eval(args[0])
+	pattern := r.argScalar(args[0])
 	if pattern.isError() {
 		return pattern
 	}
@@ -62,6 +62,8 @@ func (r resolver) evalConditional(name funcName, args []tsvt.Expr) (Value, boolR
 		return r.evalIferror(args, true), true
 	case "switch":
 		return r.evalSwitch(args), true
+	case fnChoose:
+		return r.evalChoose(args), true
 	default:
 		return Value{}, false
 	}
@@ -70,8 +72,11 @@ func (r resolver) evalConditional(name funcName, args []tsvt.Expr) (Value, boolR
 // isConditional reports whether name is one of the lazy conditional builtins.
 func isConditional(name funcName) boolResult { return isAmong(name, conditionalFns) }
 
+// fnChoose names the builtin that selects by position.
+const fnChoose = "choose"
+
 // conditionalFns are the lazily-evaluated branch builtins.
-var conditionalFns = []funcName{"if", "ifs", "iferror", "ifna", "switch"}
+var conditionalFns = []funcName{"if", "ifs", "iferror", "ifna", "switch", fnChoose}
 
 // evalInspector handles the single-argument inspectors (`IS*`, `N`, `TYPE`): it
 // evaluates the argument (observing an error or empty result) and applies the
@@ -84,18 +89,18 @@ func (r resolver) evalInspector(name funcName, args []tsvt.Expr) (Value, boolRes
 	if len(args) != 1 {
 		return errorValue(ErrValue), true
 	}
-	return fn(r.eval(args[0])), true
+	return fn(r.argScalar(args[0])), true
 }
 
 // inspectors are the pure single-argument value functions behind the `IS*`,
 // `N`, and `TYPE` builtins. They take an already-evaluated value, so this map
 // holds no reference back into evalCall and stays a cycle-free var initializer.
 var inspectors = map[string]func(v Value) Value{
-	"isblank":   func(v Value) Value { return boolValue(v.kind == kindEmpty) },
+	"isblank":   func(v Value) Value { return boolValue(boolResult(v.isEmpty())) },
 	"iserror":   func(v Value) Value { return boolValue(boolResult(v.isError())) },
 	"iserr":     func(v Value) Value { return boolValue(boolResult(v.isError()) && v.str != string(ErrNA)) },
 	"isna":      func(v Value) Value { return boolValue(boolResult(v.isError()) && v.str == string(ErrNA)) },
-	"isnumber":  func(v Value) Value { return boolValue(v.kind == kindNumber) },
+	"isnumber":  func(v Value) Value { return boolValue(boolResult(v.isNumeric())) },
 	"istext":    func(v Value) Value { return boolValue(v.kind == kindString) },
 	"isnontext": func(v Value) Value { return boolValue(v.kind != kindString) },
 	"islogical": func(v Value) Value { return boolValue(v.kind == kindBool) },
@@ -106,8 +111,9 @@ var inspectors = map[string]func(v Value) Value{
 }
 
 // evalText dispatches the text builtins that must read an injected resource
-// limit: REPT, whose count multiplies, and the two folds — CONCAT and TEXTJOIN
-// — whose operands are flattened ranges, so a whole column is one argument.
+// limit: REPT, whose count multiplies; SUBSTITUTE and REGEXREPLACE, whose
+// replacement multiplies; and the folds — CONCAT and TEXTJOIN — whose operands
+// are flattened ranges, so a whole column is one argument.
 // Each bounds its result by the byte budget rather than building it first
 // (R16: a budget binds every door, and a refusal that first allocates what it
 // refuses is no bound at all). ok is false for any other name.
@@ -115,10 +121,14 @@ func (r resolver) evalText(name funcName, args []tsvt.Expr) (Value, boolResult) 
 	switch name {
 	case "rept":
 		return r.evalRept(args), true
-	case "concat":
+	case "concat", fnConcatenate:
 		return r.evalConcat(args), true
 	case fnTextjoin:
 		return r.evalTextJoin(args), true
+	case fnSubstitute:
+		return r.evalSubstitute(args), true
+	case fnRegexReplace:
+		return r.evalRegexReplace(args), true
 	default:
 		return Value{}, false
 	}
@@ -128,14 +138,20 @@ func (r resolver) evalText(name funcName, args []tsvt.Expr) (Value, boolResult) 
 // evalText owns. Check consults it so the checker and the evaluator agree.
 func isText(name funcName) boolResult { return isAmong(name, textLazyFns) }
 
+// The byte-budgeted text builtins that are named in more than one place.
+const (
+	fnConcatenate  = "concatenate"
+	fnTextjoin     = "textjoin"
+	fnSubstitute   = "substitute"
+	fnRegexReplace = "regexreplace"
+)
+
 // textLazyFns are the byte-budgeted text builtins dispatched lazily.
-// fnTextjoin names the delimited join builtin.
-const fnTextjoin = "textjoin"
+var textLazyFns = []funcName{"rept", "concat", fnConcatenate, fnTextjoin, fnSubstitute, fnRegexReplace}
 
-var textLazyFns = []funcName{"rept", "concat", fnTextjoin}
-
-// evalConcat evaluates CONCAT(text…) — every operand's text, flattened ranges
-// included, joined with no separator — under the byte budget.
+// evalConcat evaluates CONCAT(text…), and CONCATENATE, its older name — every
+// operand's text, flattened ranges included, joined with no separator — under
+// the byte budget.
 func (r resolver) evalConcat(args []tsvt.Expr) Value {
 	if len(args) < 1 {
 		return errorValue(ErrValue)
@@ -144,7 +160,7 @@ func (r resolver) evalConcat(args []tsvt.Expr) Value {
 	if bad, found := firstError(values); found {
 		return bad
 	}
-	return joinText(values, separator(""), skipEmpties(false), byteBudget(r.comp.limits.ResultBytes))
+	return joinText(values, "", false, r.comp.limits.textBudget())
 }
 
 // evalTextJoin evaluates TEXTJOIN(delimiter, ignore_empty, text…) under the
@@ -159,7 +175,7 @@ func (r resolver) evalTextJoin(args []tsvt.Expr) Value {
 	}
 	isSkippingEmpties, _ := values[1].truthy()
 	return joinText(values[2:], separator(values[0].String()), skipEmpties(isSkippingEmpties),
-		byteBudget(r.comp.limits.ResultBytes))
+		r.comp.limits.textBudget())
 }
 
 // evalRept evaluates REPT(text, count) lazily so it can bound its result by the
@@ -174,5 +190,5 @@ func (r resolver) evalRept(args []tsvt.Expr) Value {
 	if bad, found := firstError(values); found {
 		return bad
 	}
-	return repeatText(values, byteBudget(r.comp.limits.ResultBytes))
+	return repeatText(values, r.comp.limits.textBudget())
 }

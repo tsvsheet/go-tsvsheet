@@ -112,16 +112,8 @@ func excelTree(expr tsvt.Expr) tsvt.Expr {
 	}
 }
 
-// isPow reports whether op is the power operator, as an exhaustive-friendly
-// predicate for the precedence rewrites below.
-func isPow(op tsvt.BinaryOp) bool {
-	switch op {
-	case tsvt.OpPow:
-		return true
-	default:
-		return false
-	}
-}
+// isPow reports whether op is the power operator.
+func isPow(op tsvt.BinaryOp) bool { return op == tsvt.OpPow }
 
 // signBindsTighter turns `-(x^y)` into `(-x)^y`, Excel's reading of `-x^y`.
 func signBindsTighter(node tsvt.Unary) tsvt.Expr {
@@ -197,9 +189,9 @@ func applyArithmetic(op tsvt.BinaryOp, left, right reading) (reading, bool) {
 		return combine(left, right, func(l, r floatVal) floatVal { return l + r }), true
 	case tsvt.OpSub:
 		return combine(left, right, func(l, r floatVal) floatVal { return l - r }), true
-	default:
-		return errorRead, false
+	case tsvt.OpCat, tsvt.OpEq, tsvt.OpNe, tsvt.OpLt, tsvt.OpLe, tsvt.OpGt, tsvt.OpGe:
 	}
+	return errorRead, false
 }
 
 // combine applies a total arithmetic operation, propagating a failed operand.

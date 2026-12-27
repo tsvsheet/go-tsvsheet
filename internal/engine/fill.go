@@ -166,7 +166,7 @@ func lineCell(cells [][]cell, at Address) cell {
 // does.
 func place(cells [][]cell, at Address, cl cell) [][]cell {
 	for len(cells) <= at.Row {
-		cells = append(cells, nil)
+		cells = append(cells, blankRow(1))
 	}
 	for len(cells[at.Row]) <= at.Col {
 		cells[at.Row] = append(cells[at.Row], cell{})

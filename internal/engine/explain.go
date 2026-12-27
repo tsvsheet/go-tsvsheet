@@ -109,14 +109,20 @@ func traceImports(comp computer, expr tsvt.Expr) []TraceImport {
 	return imports
 }
 
-// traceImport performs one import for a trace and reports where it went.
+// traceImport performs one import for a trace, as the evaluation does it, and
+// reports where it went and why it failed. A source that is an error value was
+// never fetched, so the trace says so and fetches nothing either.
 func (r resolver) traceImport(arg tsvt.Expr, media MediaType) TraceImport {
-	source := r.eval(arg).String()
-	res, err := r.comp.fetcher.Fetch(ImportURL(source), media)
-	if err != nil {
-		return TraceImport{Source: source, Error: err.Error()}
+	source := r.argScalar(arg)
+	if source.isError() {
+		return TraceImport{Source: source.String(), Error: "the source is an error value"}
 	}
-	return TraceImport{Source: source, URL: string(res.URL)}
+	_, reached, err := r.fetchImport(ImportURL(source.String()), media)
+	trace := TraceImport{Source: source.String(), URL: string(reached)}
+	if err != nil {
+		trace.Error = err.Error()
+	}
+	return trace
 }
 
 // traceInputs renders each input the formula reads — every A1 reference and

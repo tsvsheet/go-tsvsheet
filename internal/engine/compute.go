@@ -47,7 +47,7 @@ type dims struct{ rows, cols int }
 // dynamic-array result down-and-right from its anchor.
 func (s Sheet) render(values [][]Value) Grid {
 	out := s.fillScalars(values, outputExtent(values))
-	s.spillArrays(out, values)
+	spillArrays(out, values)
 	return out
 }
 
@@ -57,11 +57,9 @@ func outputExtent(values [][]Value) dims {
 	for r := range values {
 		cols = max(cols, len(values[r]))
 		for c := range values[r] {
-			switch a := values[r][c]; a.kind {
-			case kindArray:
+			if a := values[r][c]; a.isArray() {
 				rows = max(rows, r+len(a.arr))
 				cols = max(cols, c+len(a.arr[0]))
-			default:
 			}
 		}
 	}

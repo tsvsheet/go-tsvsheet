@@ -81,6 +81,9 @@ func fnNpv(args []Value) Value {
 	if bad.isError() {
 		return bad
 	}
+	if rate == -1 {
+		return errorValue(ErrDiv) // a rate of -100% discounts by zero
+	}
 	total := 0.0
 	for period, arg := range args[1:] {
 		n, e := arg.asNumber()

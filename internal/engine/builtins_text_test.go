@@ -114,9 +114,35 @@ func TestText_NonNumericCountArgs(t *testing.T) {
 func TestText_SubstituteInstances(t *testing.T) {
 	t.Parallel()
 
-	assert.Equal(t, "abc", formula1(t, `substitute("abc", "z", "y")`))    // not found
-	assert.Equal(t, "abc", formula1(t, `substitute("abc", "b", "X", 0)`)) // instance below 1
-	assert.Equal(t, "abc", formula1(t, `substitute("abc", "", "X", 1)`))  // empty search
-	assert.Equal(t, "aXc", formula1(t, `substitute("abc", "b", "X", 1)`)) // first instance
-	assert.Equal(t, "a-b", formula1(t, `substitute("a-b", "z", "y", 5)`)) // nth not found
+	assert.Equal(t, "abc", formula1(t, `substitute("abc", "z", "y")`))        // not found
+	assert.Equal(t, "#VALUE!", formula1(t, `substitute("abc", "b", "X", 0)`)) // instance below 1
+	assert.Equal(t, "abc", formula1(t, `substitute("abc", "", "X", 1)`))      // empty search
+	assert.Equal(t, "aXc", formula1(t, `substitute("abc", "b", "X", 1)`))     // first instance
+	assert.Equal(t, "a-b", formula1(t, `substitute("a-b", "z", "y", 5)`))     // nth not found
+}
+
+func TestText_CharactersAreCharacters(t *testing.T) {
+	t.Parallel()
+
+	cases := map[string]string{
+		`char(55296)`:                "#VALUE!",
+		`char(57343)`:                "#VALUE!",
+		`len(char(55295))`:           "1",
+		`len(char(1114111))`:         "1",
+		`char(1114112)`:              "#VALUE!",
+		`char(0)`:                    "#VALUE!",
+		`len(trim(char(160)&"a b"))`: "4",
+		`trim("  a   b ")`:           "a b",
+		`value("2026")`:              "2026",
+		`value("")`:                  "#VALUE!",
+		`value("x")`:                 "#VALUE!",
+		`value(TRUE)`:                "#VALUE!",
+		`t(1)`:                       "",
+	}
+	for expr, want := range cases {
+		t.Run(expr, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, want, formula1(t, expr))
+		})
+	}
 }

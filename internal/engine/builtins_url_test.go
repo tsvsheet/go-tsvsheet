@@ -86,3 +86,20 @@ func TestFnURLEncodeWritesASpaceAsPercentTwenty(t *testing.T) {
 	assert.NotContains(t, computed[1], "+")
 	assert.Equal(t, "a~b-c_d.e", computed[2], "the unreserved set is left alone")
 }
+
+func TestURL_ADecodedPartThatIsNotTextIsRefused(t *testing.T) {
+	t.Parallel()
+
+	cases := map[string]string{
+		`urlpath("http://x/%FF")`:         "#VALUE!",
+		`urlpath("http://x/%C3%A9")`:      "/é",
+		`urlquery("http://x/?a=%FF","a")`: "#VALUE!",
+		`unbase64("/w==")`:                "#VALUE!",
+	}
+	for expr, want := range cases {
+		t.Run(expr, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, want, formula1(t, expr))
+		})
+	}
+}

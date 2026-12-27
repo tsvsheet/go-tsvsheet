@@ -226,3 +226,18 @@ func TestNewEmbedComputerKeepsAChildSheetUnderTheParentCeiling(t *testing.T) {
 	assert.Contains(t, []string{"#NUM!", "#VALUE!", "#REF!", "#IMPORT!"}, computed[0][0],
 		"and is refused by the parent's ceiling rather than allocating against its own")
 }
+
+// TestEmbed_ANestedSheetReadsTheSameTick holds the pass state a child sheet
+// inherits, by each of the three ways to reach one.
+func TestEmbed_ANestedSheetReadsTheSameTick(t *testing.T) {
+	t.Parallel()
+
+	opts := engine.ComputeOptions{
+		Loader: memLoader(map[string]string{"child": "=output(tick())\n"}), Base: "root", Tick: 7,
+	}
+	sheet := parse(t, "=tick()\t=sheet(\"child\")\t=\"child\"!A1\n")
+	assert.Equal(t, engine.Grid{{"7", "7", "7"}}, sheet.ComputeWith(opts))
+	_, grid, ok := sheet.EmbeddedGrid(engine.Address{Col: 1}, opts)
+	require.True(t, ok)
+	assert.Equal(t, engine.Grid{{"7"}}, grid)
+}

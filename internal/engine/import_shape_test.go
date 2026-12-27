@@ -100,6 +100,8 @@ func TestImportShapeMismatches(t *testing.T) {
 		"row with two rows":     {"=importrow(\"u\")\n", "a\nb\n"},
 		"column with wide row":  {"=importcolumn(\"u\")\n", "1\n2\t3\n"},
 		"range with ragged row": {"=importrange(\"u\")\n", "1\t2\n3\n"},
+		"range with no row":     {"=importrange(\"u\")\n", ""},
+		"column with no row":    {"=importcolumn(\"u\")\n", "# note\n"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

@@ -130,10 +130,8 @@ func rankPick(args []Value, isLargest boolResult) Value {
 func fnCountblank(args []Value) Value {
 	count := 0
 	for _, arg := range args {
-		switch arg.kind {
-		case kindEmpty:
+		if arg.isEmpty() {
 			count++
-		default:
 		}
 	}
 	return numberValue(floatVal(count))

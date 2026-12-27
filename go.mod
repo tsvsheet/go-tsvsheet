@@ -1,12 +1,12 @@
 module github.com/tsvsheet/go-tsvsheet
 
-go 1.26.4
+go 1.27.0
 
 require (
 	github.com/antlr4-go/antlr/v4 v4.13.1
-	github.com/gomatic/go-error v0.3.18
+	github.com/gomatic/go-error v0.3.19
 	github.com/stretchr/testify v1.12.1
-	github.com/tsvsheet/go-isnow v0.1.12
+	github.com/tsvsheet/go-isnow v0.1.13
 )
 
 require (

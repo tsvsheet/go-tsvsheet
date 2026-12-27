@@ -193,10 +193,7 @@ func (s Sheet) Set(addr Address, text string, limits Limits) (Sheet, error) {
 	if addr.Row >= limits.GridDim || addr.Col >= limits.GridDim {
 		return Sheet{}, constants.ErrInvalidValue.With(nil, "address exceeds the grid limit", addr.String())
 	}
-	if WouldStartCommentLine(addr, CellText(text)) {
-		return Sheet{}, constants.ErrCommentCell.With(nil, "cell", addr.String())
-	}
-	parsed, err := parseCell(textVal(text), rowIndex(addr.Row), colIndex(addr.Col))
+	parsed, err := enteredCell(addr, textVal(text))
 	if err != nil {
 		return Sheet{}, err
 	}
@@ -205,12 +202,32 @@ func (s Sheet) Set(addr Address, text string, limits Limits) (Sheet, error) {
 	return Sheet{cells: cells}, nil
 }
 
+// enteredCell compiles a text that an edit puts at a position. A text that has
+// no form in the file at that position is refused: one that makes its row read as a
+// comment, or one with a TAB or a line break, which would read back as more
+// than one cell.
+func enteredCell(at Address, text textVal) (cell, error) {
+	if WouldStartCommentLine(at, CellText(text)) {
+		return cell{}, constants.ErrCommentCell.With(nil, "cell", at.String())
+	}
+	if strings.ContainsAny(string(text), cellDelimiters) {
+		return cell{}, constants.ErrInvalidValue.With(nil, "cell", at.String(),
+			"hint", "a cell cannot hold a TAB or a line break")
+	}
+	return parseCell(text, rowIndex(at.Row), colIndex(at.Col))
+}
+
+// blankRow is a row of empty cells. It has one cell at the least: a line of the
+// file is a row with one field even when it is empty, so a row without a cell
+// would read back as another sheet.
+func blankRow(width colIndex) []cell { return make([]cell, max(1, width)) }
+
 // growCells deep-copies the cell grid, extending it with empty rows and — in
 // the target row only — empty cells, so at is addressable.
 func growCells(src [][]cell, at Address) [][]cell {
-	out := make([][]cell, max(len(src), at.Row+1))
-	for r := range src {
-		out[r] = append([]cell(nil), src[r]...)
+	out := mapRows(src, cloneRow)
+	for len(out) <= at.Row {
+		out = append(out, blankRow(1))
 	}
 	for len(out[at.Row]) <= at.Col {
 		out[at.Row] = append(out[at.Row], cell{})

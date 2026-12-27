@@ -4,10 +4,12 @@
 // looks right.
 package engine
 
+import "github.com/tsvsheet/go-tsvsheet/internal/constants"
+
 // shapeImport enforces the shape each import media type requires and returns the
 // scalar (cell) or spilling array (row/column/range/sheet) result; a shape or
 // size mismatch is #IMPORT!, never a salvage (ADR 0006 §4).
-func shapeImport(cells [][]Value, media MediaType, limits Limits) Value {
+func shapeImport(cells [][]Value, media MediaType, limits Limits) (Value, error) {
 	switch media {
 	case mediaCell:
 		return importScalar(cells)
@@ -15,43 +17,44 @@ func shapeImport(cells [][]Value, media MediaType, limits Limits) Value {
 		return importRow(cells, limits)
 	case mediaColumn:
 		return importColumn(cells, limits)
-	default: // mediaRange, mediaSheet
-		return importRange(cells, limits)
+	case mediaRange, mediaSheet,
+		mediaTSV, mediaCSV: // the types a response may have, which no function requests
 	}
+	return importRange(cells, limits)
 }
 
 // importScalar shapes IMPORTCELL: the grid must be exactly one row of one cell,
 // returned as that scalar value.
-func importScalar(cells [][]Value) Value {
+func importScalar(cells [][]Value) (Value, error) {
 	if len(cells) != 1 || len(cells[0]) != 1 {
-		return errorValue(ErrImport)
+		return Value{}, wrongShape(cells)
 	}
-	return cells[0][0]
+	return cells[0][0], nil
 }
 
 // importRow shapes IMPORTROW: exactly one row (of one or more columns), returned
 // as a 1×N array that spills horizontally.
-func importRow(cells [][]Value, limits Limits) Value {
+func importRow(cells [][]Value, limits Limits) (Value, error) {
 	if len(cells) != 1 {
-		return errorValue(ErrImport)
+		return Value{}, wrongShape(cells)
 	}
 	row := cells[0]
 	if oversize(limits, 1, resultDim(len(row))) {
-		return errorValue(ErrImport)
+		return Value{}, overSize(cells)
 	}
-	return arrayValue([][]Value{row})
+	return arrayValue([][]Value{row}), nil
 }
 
 // importColumn shapes IMPORTCOLUMN: one or more rows, each exactly one cell,
 // returned as an N×1 array that spills vertically.
-func importColumn(cells [][]Value, limits Limits) Value {
-	if !allWidth(cells, 1) {
-		return errorValue(ErrImport)
+func importColumn(cells [][]Value, limits Limits) (Value, error) {
+	if len(cells) == 0 || !bool(allWidth(cells, 1)) {
+		return Value{}, wrongShape(cells)
 	}
 	if oversize(limits, resultDim(len(cells)), 1) {
-		return errorValue(ErrImport)
+		return Value{}, overSize(cells)
 	}
-	return arrayValue(cells)
+	return arrayValue(cells), nil
 }
 
 // importRange shapes IMPORTRANGE and IMPORTSHEET: a non-empty rectangular grid
@@ -59,15 +62,29 @@ func importColumn(cells [][]Value, limits Limits) Value {
 // engine chunk IMPORTSHEET behaves like IMPORTRANGE (a spilling values grid);
 // the "nested grid inside one cell" rendering distinction is deferred to the
 // frontend chunk — only the requested Accept media type (the handshake) differs.
-func importRange(cells [][]Value, limits Limits) Value {
+func importRange(cells [][]Value, limits Limits) (Value, error) {
+	if len(cells) == 0 {
+		return Value{}, wrongShape(cells)
+	}
 	width := resultDim(len(cells[0]))
 	if !allWidth(cells, width) {
-		return errorValue(ErrImport)
+		return Value{}, wrongShape(cells)
 	}
 	if oversize(limits, resultDim(len(cells)), width) {
-		return errorValue(ErrImport)
+		return Value{}, overSize(cells)
 	}
-	return arrayValue(cells)
+	return arrayValue(cells), nil
+}
+
+// wrongShape refuses a response whose rows and columns are not the ones the
+// import asks for.
+func wrongShape(cells [][]Value) error {
+	return constants.ErrImport.With(nil, "reason", "the response has another shape", "rows", len(cells))
+}
+
+// overSize refuses a response over the cell budget.
+func overSize(cells [][]Value) error {
+	return constants.ErrImport.With(nil, "reason", "the response exceeds the cell budget", "rows", len(cells))
 }
 
 // allWidth reports whether every row of cells has exactly width columns.

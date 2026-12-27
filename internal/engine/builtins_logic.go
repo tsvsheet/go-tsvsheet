@@ -1,6 +1,10 @@
 package engine
 
-import "github.com/tsvsheet/go-tsvsheet/internal/tsvt"
+import (
+	"math"
+
+	"github.com/tsvsheet/go-tsvsheet/internal/tsvt"
+)
 
 // evalIfs evaluates IFS(cond1, val1, …): the value of the first truthy
 // condition. A non-paired argument count is #VALUE!; no truthy condition is
@@ -10,7 +14,7 @@ func (r resolver) evalIfs(args []tsvt.Expr) Value {
 		return errorValue(ErrValue)
 	}
 	for i := 0; i+1 < len(args); i += 2 {
-		chosen, v := r.eval(args[i]).truthy()
+		chosen, v := r.argScalar(args[i]).truthy()
 		if v.isError() {
 			return v
 		}
@@ -51,13 +55,13 @@ func (r resolver) evalSwitch(args []tsvt.Expr) Value {
 	if len(args) < 3 {
 		return errorValue(ErrValue)
 	}
-	subject := r.eval(args[0])
+	subject := r.argScalar(args[0])
 	if subject.isError() {
 		return subject
 	}
 	i := 1
 	for ; i+1 < len(args); i += 2 {
-		if equalValues(subject, r.eval(args[i])) {
+		if sameValue(subject, r.argScalar(args[i])) {
 			return r.eval(args[i+1])
 		}
 	}
@@ -65,12 +69,6 @@ func (r resolver) evalSwitch(args []tsvt.Expr) Value {
 		return r.eval(args[i]) // trailing default
 	}
 	return errorValue(ErrNA)
-}
-
-// equalValues reports whether two values are equal under the comparison rules.
-func equalValues(a, b Value) boolResult {
-	result := compare(tsvt.OpEq, a, b)
-	return boolResult(result.kind == kindBool && result.num != 0)
 }
 
 // fnTrue and fnFalse are the boolean constants.
@@ -114,6 +112,23 @@ func fnXor(args []Value) Value {
 	return boolValue(boolResult(count%2 == 1))
 }
 
+// evalChoose evaluates CHOOSE(index, value1, …): the value at the 1-based index.
+// Only that value is evaluated, so an error in another one does not reach the
+// result; an index outside the list is #VALUE!.
+func (r resolver) evalChoose(args []tsvt.Expr) Value {
+	if len(args) < 2 {
+		return errorValue(ErrValue)
+	}
+	idx, bad := r.indexArg(args[0])
+	if bad.isError() {
+		return bad
+	}
+	if idx < 1 || int(idx) >= len(args) {
+		return errorValue(ErrValue)
+	}
+	return r.eval(args[idx])
+}
+
 // parityIs tests whether the integer part of a numeric value is odd (or even);
 // an error propagates, a non-number is #VALUE!.
 func parityIs(v Value, isOdd boolResult) Value {
@@ -124,27 +139,19 @@ func parityIs(v Value, isOdd boolResult) Value {
 	if nv.isError() {
 		return nv
 	}
-	parity := int(n) % 2
-	if parity < 0 {
-		parity = -parity
-	}
-	return boolValue(boolResult(parity == 1) == isOdd)
+	return boolValue(boolResult(math.Mod(math.Trunc(n), 2) != 0) == isOdd)
 }
 
-// inspectN coerces a value to a number (Excel N): a number is itself, a boolean
-// 1/0, an error propagates, anything else is 0.
+// inspectN coerces a value to a number (Excel N): a number is itself, a date its
+// serial, a boolean 1/0, an error propagates, anything else is 0.
 func inspectN(v Value) Value {
-	switch v.kind {
-	case kindNumber, kindBool:
-		return numberValue(floatVal(v.num))
-	case kindError:
+	if v.isError() {
 		return v
-	default:
-		return numberValue(0)
 	}
+	return numberValue(floatVal(v.num))
 }
 
-// typeCode is Excel TYPE: 1 number/empty, 2 text, 4 logical, 16 error.
+// typeCode is Excel TYPE: 1 number, date or empty, 2 text, 4 logical, 16 error.
 func typeCode(v Value) int {
 	switch v.kind {
 	case kindString:
@@ -153,7 +160,7 @@ func typeCode(v Value) int {
 		return 4
 	case kindError:
 		return 16
-	default: // number or empty
-		return 1
+	case kindEmpty, kindNumber, kindDate, kindArray:
 	}
+	return 1
 }

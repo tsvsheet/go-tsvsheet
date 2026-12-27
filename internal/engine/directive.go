@@ -148,7 +148,7 @@ func directiveOf(key, value fieldText, at LineNumber) (Directive, error) {
 		if err := freezeTouchesEdge(parsed); err != nil {
 			return Directive{}, err
 		}
-	default:
+	case KeyHide, KeyHeader:
 	}
 	return Directive{Key: k, Value: parsed, At: at}, nil
 }

@@ -72,9 +72,9 @@ func TestSet_GrowsGrid(t *testing.T) {
 	src := next.Source()
 	require.Len(t, src, 3)
 	assert.Equal(t, "x", src[2][3])
-	assert.Equal(t, "", src[2][0])  // padded within the grown row
-	assert.Equal(t, "1", src[0][0]) // original row preserved
-	assert.Empty(t, src[1])         // intervening row stays empty
+	assert.Equal(t, "", src[2][0])        // padded within the grown row
+	assert.Equal(t, "1", src[0][0])       // original row preserved
+	assert.Equal(t, []string{""}, src[1]) // intervening row stays empty
 }
 
 func TestSet_MalformedFormulaIsSyntaxError(t *testing.T) {

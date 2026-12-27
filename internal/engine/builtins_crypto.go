@@ -11,7 +11,6 @@ import (
 	"hash/crc32"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/tsvsheet/go-tsvsheet/internal/tsvt"
 )
@@ -124,10 +123,10 @@ func fnUnhex(args []Value) Value {
 // payload that is not valid UTF-8, is #VALUE! (cells hold text, never raw
 // bytes).
 func decodedText(raw []byte, err error) Value {
-	if err != nil || !utf8.Valid(raw) {
+	if err != nil {
 		return errorValue(ErrValue)
 	}
-	return stringValue(textVal(string(raw)))
+	return utf8Text(textVal(string(raw)))
 }
 
 // isDigest reports whether name is a range-digesting builtin.

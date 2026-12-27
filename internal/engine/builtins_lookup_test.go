@@ -124,3 +124,23 @@ func TestLookup_ErrorHolesInAResolvedTableAreScannedPast(t *testing.T) {
 	g := compute(t, "1\thit\t=vlookup(1, A1:B2, 2)\n9\n")
 	assert.Equal(t, "hit", cellAt(t, g, 0, 2))
 }
+
+func TestLookup_AnErrorKeyIsTheResult(t *testing.T) {
+	t.Parallel()
+
+	cases := map[string]string{
+		`match(1/0,A1:D1)`:      "#DIV/0!",
+		`vlookup(na(),A1:D1,1)`: "#N/A",
+		`hlookup(1/0,A1:D1,1)`:  "#DIV/0!",
+		`match(3,C1:D1)`:        "1",
+		`match(10^30,C1:D1)`:    "#N/A",
+		`index(C1:D1,1,10^30)`:  "#REF!",
+		`index(C1:D1,1,-10^30)`: "#REF!",
+	}
+	for expr, want := range cases {
+		t.Run(expr, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, want, formula1(t, expr))
+		})
+	}
+}

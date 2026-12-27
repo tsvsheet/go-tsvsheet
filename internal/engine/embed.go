@@ -59,22 +59,28 @@ func passComputer(s Sheet, opts ComputeOptions) computer {
 		base:     opts.Base,
 		visiting: map[Path]boolResult{opts.Base: true},
 	}
-	c := newEmbedComputer(s, opts.At, env, effectiveLimits(opts.Limits), opts.Fetcher)
+	c := newComputer(s, opts.At)
+	c.env = env
+	c.limits = effectiveLimits(opts.Limits)
+	c.fetcher = opts.Fetcher
 	c.tick = opts.Tick
 	return c
 }
 
-// newEmbedComputer is newComputer with an embedding environment, the injected
-// resource limits, and the injected Fetcher attached; embedded and foreign child
-// computers inherit the parent's limits and fetcher so a nested sheet cannot
-// escape the ceiling and a SHEET-embedded or "file"!-referenced sub-sheet that
-// itself calls IMPORT* uses the same fetcher.
-func newEmbedComputer(s Sheet, now time.Time, env embedEnv, limits Limits, fetcher Fetcher) computer {
-	c := newComputer(s, now)
-	c.env = env
-	c.limits = limits
-	c.fetcher = fetcher
-	return c
+// child is the computer for a sheet that this one embeds or refers to: the same
+// clock, tick, limits, fetcher and loader, at the child's own path and with the
+// arguments the embedding call passed. A nested sheet therefore cannot escape
+// the ceilings, and its IMPORT* calls use the same fetcher.
+func (c computer) child(sub Sheet, path Path, inputs []Value) computer {
+	next := newComputer(sub, c.now)
+	next.env = embedEnv{
+		loader:   c.env.loader,
+		base:     path,
+		args:     inputs,
+		visiting: withPath(c.env.visiting, path),
+	}
+	next.limits, next.fetcher, next.tick = c.limits, c.fetcher, c.tick
+	return next
 }
 
 // evalEmbed dispatches the cross-sheet builtins SHEET and INPUT (OUTPUT is an
@@ -92,11 +98,11 @@ func (r resolver) evalEmbed(name funcName, args []tsvt.Expr) (Value, boolResult)
 // isEmbed reports whether name is a lazily-dispatched cross-sheet builtin.
 func isEmbed(name funcName) boolResult { return isAmong(name, embedFns) }
 
-// embedFns are the sheet-composition builtins ("output" is an ordinary
-// identity function in the eager registry).
 // fnSheet names the sheet-embedding builtin.
 const fnSheet = "sheet"
 
+// embedFns are the sheet-composition builtins ("output" is an ordinary
+// identity function in the eager registry).
 var embedFns = []funcName{fnSheet, "input"}
 
 // evalInput resolves INPUT(n) to the nth (1-based) argument the embedding
@@ -106,15 +112,14 @@ func (r resolver) evalInput(args []tsvt.Expr) Value {
 	if len(args) != 1 {
 		return errorValue(ErrValue)
 	}
-	num, bad := r.eval(args[0]).asNumber()
+	idx, bad := r.indexArg(args[0])
 	if bad.isError() {
 		return bad
 	}
-	idx := int(num) - 1
-	if idx < 0 || idx >= len(r.comp.env.args) {
+	if idx < 1 || int(idx) > len(r.comp.env.args) {
 		return errorValue(ErrRef)
 	}
-	return r.comp.env.args[idx]
+	return r.comp.env.args[idx-1]
 }
 
 // evalSheet loads the sheet named by SHEET(path, args…), computes it, and
@@ -137,7 +142,7 @@ func (r resolver) sheetTarget(args []tsvt.Expr) (Sheet, Path, []Value, Value, bo
 	if len(args) < 1 {
 		return Sheet{}, "", nil, errorValue(ErrValue), false
 	}
-	pathVal := r.eval(args[0])
+	pathVal := r.argScalar(args[0])
 	if pathVal.isError() {
 		return Sheet{}, "", nil, pathVal, false
 	}
@@ -167,23 +172,12 @@ func (s Sheet) EmbeddedGrid(at Address, opts ComputeOptions) (Path, Grid, bool) 
 	if !isCall {
 		return "", nil, false
 	}
-	visiting := map[Path]boolResult{opts.Base: true}
-	limits := effectiveLimits(opts.Limits)
-	root := resolver{
-		comp: newEmbedComputer(
-			s,
-			opts.At,
-			embedEnv{loader: opts.Loader, base: opts.Base, visiting: visiting},
-			limits,
-			opts.Fetcher,
-		),
-	}
+	root := resolver{comp: passComputer(s, opts)}
 	sub, path, inputs, _, ok := root.sheetTarget(call.Args)
 	if !ok {
 		return "", nil, false
 	}
-	child := embedEnv{loader: opts.Loader, base: path, args: inputs, visiting: withPath(visiting, path)}
-	return path, sub.computeGrid(newEmbedComputer(sub, opts.At, child, limits, opts.Fetcher)), true
+	return path, sub.computeGrid(root.comp.child(sub, path, inputs)), true
 }
 
 // topLevelSheetCall reports whether a formula is a bare SHEET(...) call and
@@ -200,13 +194,7 @@ func (r resolver) embed(sub Sheet, path Path, inputs []Value) Value {
 	if !ok {
 		return errorValue(ErrRef)
 	}
-	child := newEmbedComputer(sub, r.comp.now, embedEnv{
-		loader:   r.comp.env.loader,
-		base:     path,
-		args:     inputs,
-		visiting: withPath(r.comp.env.visiting, path),
-	}, r.comp.limits, r.comp.fetcher)
-	return child.read(rowIndex(out.Row), colIndex(out.Col))
+	return r.comp.child(sub, path, inputs).read(rowIndex(out.Row), colIndex(out.Col))
 }
 
 // outputCell returns the address of the sheet's single OUTPUT cell; ok is false

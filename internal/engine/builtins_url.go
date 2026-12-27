@@ -22,7 +22,7 @@ func urlPart(part func(u *url.URL) string) func(args []Value) Value {
 		if bad.isError() {
 			return bad
 		}
-		return stringValue(textVal(part(u)))
+		return utf8Text(textVal(part(u)))
 	}
 }
 
@@ -48,7 +48,16 @@ func fnURLQuery(args []Value) Value {
 	if !present {
 		return errorValue(ErrNA)
 	}
-	return stringValue(textVal(values[0]))
+	return utf8Text(textVal(values[0]))
+}
+
+// utf8Text is a decoded text, or #VALUE! when its bytes are not UTF-8: a cell
+// holds text, not raw bytes.
+func utf8Text(text textVal) Value {
+	if !utf8.ValidString(string(text)) {
+		return errorValue(ErrValue)
+	}
+	return stringValue(text)
 }
 
 // fnURLEncode percent-encodes every byte outside RFC 3986's unreserved set
@@ -93,8 +102,8 @@ func unreservedByte(b octet) bool {
 // "+" — and a malformed sequence or a non-UTF-8 result is #VALUE!.
 func fnURLDecode(args []Value) Value {
 	text, err := url.PathUnescape(argText(args, 0))
-	if err != nil || !utf8.ValidString(text) {
+	if err != nil {
 		return errorValue(ErrValue)
 	}
-	return stringValue(textVal(text))
+	return utf8Text(textVal(text))
 }

@@ -19,6 +19,10 @@ const (
 	newline = "\n"
 )
 
+// cellDelimiters are the characters that end a cell on a read, so no cell can
+// hold one.
+const cellDelimiters = tab + newline + carriageReturn
+
 // Grid is a rectangular value grid indexed [row][col], 0-based. Cells are raw
 // strings: a literal's own text on input, or a formula cell's computed value
 // after ComputeAt.
@@ -180,17 +184,36 @@ func crLine(data []byte, at terminatorAt, isEOF isFinal) (advance int, token []b
 // the row would silently vanish on the next read — data loss dressed as
 // output. (FuzzReadTSV found the shape: a document may legally hold `#!x` as
 // data below its comment lines, but the bare-grid format cannot represent it.)
+// A cell that holds a TAB or a line break, which a formula such as CHAR(9) can
+// compute, is refused for the same reason: it would read back as more cells.
 func WriteTSV(w io.Writer, g Grid) error {
 	for r, row := range g {
-		if len(row) > 0 && WouldStartCommentLine(Address{Row: r}, CellText(row[0])) {
-			return constants.ErrInvalidValue.With(
-				nil,
-				"row would read back as a comment line",
-				Address{Row: r}.String(),
-			)
+		if err := writable(rowIndex(r), row); err != nil {
+			return err
 		}
 		if _, err := io.WriteString(w, strings.Join(row, tab)+newline); err != nil {
 			return constants.ErrWriteFile.With(err)
+		}
+	}
+	return nil
+}
+
+// writable refuses a row that has no form in the bare-grid format.
+func writable(at rowIndex, row []string) error {
+	if len(row) > 0 && WouldStartCommentLine(Address{Row: int(at)}, CellText(row[0])) {
+		return constants.ErrInvalidValue.With(
+			nil,
+			"row would read back as a comment line",
+			Address{Row: int(at)}.String(),
+		)
+	}
+	for c, text := range row {
+		if strings.ContainsAny(text, cellDelimiters) {
+			return constants.ErrInvalidValue.With(
+				nil,
+				"cell holds a TAB or a line break",
+				Address{Row: int(at), Col: c}.String(),
+			)
 		}
 	}
 	return nil

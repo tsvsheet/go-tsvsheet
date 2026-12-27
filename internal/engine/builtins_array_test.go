@@ -1,6 +1,7 @@
 package engine_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -212,4 +213,34 @@ func TestArray_RefusedRangePropagates(t *testing.T) {
 			assert.Equal(t, want, formula1(t, expr))
 		})
 	}
+}
+
+func TestArray_SortRanksKindsBeforeValues(t *testing.T) {
+	t.Parallel()
+
+	want := []string{"-1", "9", "10", "1a", "B", "a", "#N/A", ""}
+	for _, src := range [][]string{
+		{"1a", "9", "10", "", "a", "=na()", "-1", "B"},
+		{"=na()", "", "B", "10", "-1", "a", "9", "1a"},
+		{"10", "1a", "9", "a", "B", "-1", "=na()", ""},
+	} {
+		g := compute(t, "=sort(B1:B8)\t"+strings.Join(src, "\n\t")+"\n")
+		got := make([]string, len(want))
+		for i := range got {
+			got[i] = cellAt(t, g, i, 0)
+		}
+		assert.Equal(t, want, got)
+	}
+}
+
+func TestArray_UniqueKeepsANumberApartFromItsText(t *testing.T) {
+	t.Parallel()
+
+	g := compute(t, "=unique(B1:C5)\t\t\n\t\t\n")
+	assert.Equal(t, "", cellAt(t, g, 0, 0))
+
+	g = compute(t, "=unique(C1:D4)\t\t1\tx\n\t\t=\"1\"\tx\n\t\t1\tx\n\t\t1x\t\n")
+	assert.Equal(t, engine.Grid{
+		{"1", "x", "1", "x"}, {"1", "x", "1", "x"}, {"1x", "", "1", "x"}, {"", "", "1x", ""},
+	}, g)
 }

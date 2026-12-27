@@ -9,10 +9,8 @@ import (
 // false), and a non-numeric string is #VALUE!.
 func numerics(args []Value) (nums []float64, bad Value, isOK bool) {
 	for _, arg := range args {
-		switch arg.kind {
-		case kindEmpty:
+		if arg.isEmpty() {
 			continue
-		default:
 		}
 		n, v := arg.asNumber()
 		if v.isError() {
@@ -69,10 +67,8 @@ func extreme(args []Value, pick func(a, b float64) float64) Value {
 func fnCountNumbers(args []Value) Value {
 	count := 0
 	for _, arg := range args {
-		switch arg.kind {
-		case kindNumber, kindDate:
+		if arg.isNumeric() {
 			count++
-		default:
 		}
 	}
 	return numberValue(floatVal(count))
@@ -84,9 +80,7 @@ func fnCountNumbers(args []Value) Value {
 func fnCount(args []Value) Value {
 	count := 0
 	for _, arg := range args {
-		switch arg.kind {
-		case kindEmpty:
-		default:
+		if !arg.isEmpty() {
 			count++
 		}
 	}
@@ -130,7 +124,7 @@ func fnRound(args []Value) Value {
 	if !ok {
 		return bad
 	}
-	return numberValue(floatVal(round(floatVal(n), places)))
+	return numberValue(round(floatVal(n), places))
 }
 
 // roundPlaces reads the optional second argument as the decimal place count.
@@ -142,7 +136,7 @@ func roundPlaces(args []Value) (places decimalPlaces, bad Value, isOK bool) {
 	if v.isError() {
 		return 0, v, false
 	}
-	return decimalPlaces(p), Value{}, true
+	return decimalPlaces(clampedInt(floatVal(p))), Value{}, true
 }
 
 // fnLen is the character (rune) length of a single operand's string form, not

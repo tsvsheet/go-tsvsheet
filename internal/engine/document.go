@@ -8,8 +8,6 @@ package engine
 import (
 	"bytes"
 	"strings"
-
-	"github.com/tsvsheet/go-tsvsheet/internal/tsvt"
 )
 
 // docLine is one physical line of the source: either a comment/shebang line
@@ -88,47 +86,13 @@ func (d Document) SetCell(at Address, text string, limits Limits) (Document, err
 	if err != nil {
 		return Document{}, err
 	}
-	grown := rowIndex(sheet.height() - d.sheet.height())
-	return Document{sheet: sheet, layout: appendMarkers(d.layout, grown)}, nil
+	return readable(d.withSheet(sheet))
 }
 
-// InsertRow returns a new document with a blank row inserted before at.Row
-// (Sheet.InsertRow semantics); comments keep the between-row gap they were
-// written in. A no-op on the sheet is a no-op on the document.
-func (d Document) InsertRow(at Address) Document {
-	sheet := d.sheet.InsertRow(at)
-	if sheet.height() == d.sheet.height() {
-		return d
-	}
-	moved := Document{sheet: sheet, layout: spliceMarker(d.layout, rowIndex(min(at.Row, d.sheet.height())))}
-	return moved.shiftDirectives(directiveEdit{
-		axis: tsvt.AxisRow, at: offsetOfRow(gridIndex(at.Row)), size: tsvt.Offset(d.sheet.height()),
-	})
-}
-
-// DeleteRow returns a new document with row at.Row removed (Sheet.DeleteRow
-// semantics); comment lines are never deleted by a row deletion.
-func (d Document) DeleteRow(at Address) Document {
-	sheet := d.sheet.DeleteRow(at)
-	if sheet.height() == d.sheet.height() {
-		return d
-	}
-	idx := markerIndex(d.layout, rowIndex(at.Row))
-	layout := make([]docLine, 0, len(d.layout)-1)
-	layout = append(layout, d.layout[:idx]...)
-	moved := Document{sheet: sheet, layout: append(layout, d.layout[idx+1:]...)}
-	return moved.shiftDirectives(directiveEdit{
-		axis: tsvt.AxisRow, at: offsetOfRow(gridIndex(at.Row)), size: tsvt.Offset(d.sheet.height()), isRemoval: true,
-	})
-}
-
-// Fill returns a new document with Sheet.Fill applied; rows the grid grew by
-// are appended to the layout after any trailing comments, as SetCell's growth
-// is.
-func (d Document) Fill(from Address, to Span) Document {
-	sheet := d.sheet.Fill(from, to)
-	grown := rowIndex(sheet.height() - d.sheet.height())
-	return Document{sheet: sheet, layout: appendMarkers(d.layout, grown)}
+// withSheet is the document over an edited sheet that kept its rows in place;
+// a row marker is added for each row the grid grew by.
+func (d Document) withSheet(sheet Sheet) Document {
+	return Document{sheet: sheet, layout: appendMarkers(d.layout, rowIndex(sheet.height()-d.sheet.height()))}
 }
 
 // Paste returns a new document with Sheet.Paste applied — a clipboard block
@@ -140,8 +104,7 @@ func (d Document) Paste(at, origin Address, block Grid, limits Limits) (Document
 	if err != nil {
 		return Document{}, err
 	}
-	grown := rowIndex(sheet.height() - d.sheet.height())
-	return Document{sheet: sheet, layout: appendMarkers(d.layout, grown)}, nil
+	return readable(d.withSheet(sheet))
 }
 
 // PasteInto returns a new document with Sheet.PasteInto applied — the block
@@ -153,51 +116,8 @@ func (d Document) PasteInto(target Span, origin Address, block Grid, limits Limi
 	if err != nil {
 		return Document{}, err
 	}
-	grown := rowIndex(sheet.height() - d.sheet.height())
-	return Document{sheet: sheet, layout: appendMarkers(d.layout, grown)}, nil
+	return readable(d.withSheet(sheet))
 }
-
-// DuplicateRow returns a new document with row at.Row duplicated below itself
-// (Sheet.DuplicateRow semantics); comments keep the between-row gap they were
-// written in. A no-op on the sheet is a no-op on the document.
-func (d Document) DuplicateRow(at Address) Document {
-	sheet := d.sheet.DuplicateRow(at)
-	if sheet.height() == d.sheet.height() {
-		return d
-	}
-	return Document{sheet: sheet, layout: spliceMarker(d.layout, rowIndex(at.Row+1))}
-}
-
-// DuplicateCol returns a new document with column at.Col duplicated to its
-// right; column operations never touch the line layout.
-func (d Document) DuplicateCol(at Address) Document {
-	return Document{sheet: d.sheet.DuplicateCol(at), layout: d.layout}
-}
-
-// InsertCol returns a new document with a blank column inserted before at.Col;
-// column operations never touch the line layout.
-func (d Document) InsertCol(at Address) Document {
-	moved := Document{sheet: d.sheet.InsertCol(at), layout: d.layout}
-	return moved.shiftDirectives(directiveEdit{
-		axis: tsvt.AxisCol, at: offsetOfRow(gridIndex(at.Col)), size: tsvt.Offset(d.Extent().Cols),
-	})
-}
-
-// DeleteCol returns a new document with column at.Col removed; column
-// operations never touch the line layout.
-func (d Document) DeleteCol(at Address) Document {
-	moved := Document{sheet: d.sheet.DeleteCol(at), layout: d.layout}
-	return moved.shiftDirectives(directiveEdit{
-		axis: tsvt.AxisCol, at: offsetOfRow(gridIndex(at.Col)), size: tsvt.Offset(d.Extent().Cols), isRemoval: true,
-	})
-}
-
-// gridIndex is a 0-based row or column index, as the grid stores it.
-type gridIndex int
-
-// offsetOfRow converts a 0-based grid index to the 1-based position a directive
-// writes, which is the numbering a reader sees in the gutter.
-func offsetOfRow(index gridIndex) tsvt.Offset { return tsvt.Offset(index + 1) }
 
 // appendMarkers appends grown row markers to a copy of the layout.
 func appendMarkers(layout []docLine, grown rowIndex) []docLine {

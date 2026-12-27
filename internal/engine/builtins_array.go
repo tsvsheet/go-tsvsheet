@@ -1,7 +1,9 @@
 package engine
 
 import (
-	"sort"
+	"cmp"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/tsvsheet/go-tsvsheet/internal/tsvt"
@@ -31,12 +33,12 @@ func (r resolver) evalArray(name funcName, args []tsvt.Expr) (Value, boolResult)
 // isArray reports whether name is one of the dynamic-array builtins.
 func isArray(name funcName) boolResult { return isAmong(name, arrayFns) }
 
-// arrayFns are the lazily-dispatched array builtins; the catalog and the
-// predicate read the same list, so neither can drift.
 // fnSort names the sort builtin, shared by its dispatch case and the family
 // list.
 const fnSort = "sort"
 
+// arrayFns are the lazily-dispatched array builtins; the catalog and the
+// predicate read the same list, so neither can drift.
 var arrayFns = []funcName{"sequence", "transpose", "unique", fnSort, "filter", "flatten"}
 
 // arraySequence generates rows×cols consecutive numbers from 1: SEQUENCE(rows,
@@ -127,16 +129,19 @@ func (r resolver) arrayUnique(args []tsvt.Expr) Value {
 	return arrayValue(out)
 }
 
-// rowKey is a distinctness key for a row of values.
+// rowKey is a distinctness key for a row of values: the text each cell shows,
+// marked with whether it is a text, so the number 1 and the text "1" stay
+// apart. Quoting keeps the cells of a row apart whatever they hold.
 func rowKey(row []Value) string {
 	parts := make([]string, len(row))
 	for i, v := range row {
-		parts[i] = v.String()
+		parts[i] = strconv.FormatBool(textual(v)) + strconv.Quote(v.String())
 	}
-	return strings.Join(parts, "\x00")
+	return strings.Join(parts, ",")
 }
 
-// arraySort sorts a range's rows by their first column, ascending.
+// arraySort sorts a range's rows by their first column, ascending: numbers by
+// value, then texts, then errors, then empty cells — Excel's order.
 func (r resolver) arraySort(args []tsvt.Expr) Value {
 	if len(args) != 1 {
 		return errorValue(ErrValue)
@@ -145,17 +150,30 @@ func (r resolver) arraySort(args []tsvt.Expr) Value {
 	if refused.isError() {
 		return refused
 	}
-	out := append([][]Value(nil), m...)
-	sort.SliceStable(out, func(i, j int) bool { return lessValue(out[i][0], out[j][0]) })
+	out := slices.Clone(m)
+	slices.SortStableFunc(out, func(a, b []Value) int { return orderValues(a[0], b[0]) })
 	return arrayValue(out)
 }
 
-// lessValue orders two values: numerics by value, otherwise by text.
-func lessValue(a, b Value) bool {
-	if numericish(a) && numericish(b) {
-		return a.num < b.num
+// orderValues ranks two values for sorting: by kind first, then numbers by
+// value and texts by code point. (Errors share one text field with strings, so
+// they order by code.)
+func orderValues(a, b Value) int {
+	return cmp.Or(cmp.Compare(sortRank(a), sortRank(b)), cmp.Compare(a.num, b.num), cmp.Compare(a.str, b.str))
+}
+
+// sortRank is the place of a value's kind in a sorted column.
+func sortRank(v Value) int {
+	switch v.kind {
+	case kindNumber, kindBool, kindDate:
+		return 1
+	case kindString:
+		return 2
+	case kindError:
+		return 3
+	case kindEmpty, kindArray: // a cell in a block is never an array
 	}
-	return a.String() < b.String()
+	return 4
 }
 
 // arrayFilter keeps the rows of the first range whose parallel condition cell is

@@ -56,3 +56,13 @@ func TestDependents_None(t *testing.T) {
 	// A cell no formula references has no dependents.
 	assert.Nil(t, parse(t, "1\t2\t=A1\n").Dependents(addr(0, 1)))
 }
+
+func TestReferences_ANameIsAnEdge(t *testing.T) {
+	t.Parallel()
+
+	sheet := parse(t, "=1+1 |@ named(Rate)\t=@rate*C1\t3\n=@Rate\t=@gone\t=sum(A1:C1)\n")
+	a1, c1 := engine.Address{}, engine.Address{Col: 2}
+	assert.Equal(t, []engine.Span{{From: c1, To: c1}, {From: a1, To: a1}}, sheet.Precedents(engine.Address{Col: 1}))
+	assert.Empty(t, sheet.Precedents(engine.Address{Row: 1, Col: 1}), "an unbound name reads nothing")
+	assert.Equal(t, []engine.Address{{Col: 1}, {Row: 1}, {Row: 1, Col: 2}}, sheet.Dependents(a1))
+}

@@ -110,9 +110,9 @@ func binaryPrec(op tsvt.BinaryOp) precedence {
 		return precAdd
 	case tsvt.OpCat:
 		return precCat
-	default: // comparisons
-		return precCompare
+	case tsvt.OpEq, tsvt.OpNe, tsvt.OpLt, tsvt.OpLe, tsvt.OpGt, tsvt.OpGe:
 	}
+	return precCompare
 }
 
 // renderBinary renders a binary expression, parenthesizing each operand only
@@ -168,9 +168,11 @@ func renderCall(call tsvt.Call) string {
 }
 
 // callTail renders a name with its explicit arguments, dropping the empty
-// parentheses of a zero-argument call to the bare canonical form.
+// parentheses of a zero-argument call to the bare canonical form. A name with a
+// digit keeps them: the grammar reads a bare `LOG10` as the cell LOG10, and has
+// no reading at all for a bare `sha256`.
 func callTail(name funcName, args []tsvt.Expr) string {
-	if len(args) == 0 {
+	if len(args) == 0 && !strings.ContainsAny(string(name), "0123456789") {
 		return string(name)
 	}
 	return string(name) + "(" + joinArgs(args) + ")"

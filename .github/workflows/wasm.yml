@@ -69,7 +69,7 @@ jobs:
         run: git checkout "$TAG"
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.26'
+          go-version: '1.27'
           check-latest: true
           cache: true
       # Build the engine WebAssembly. This is the step that executes repository

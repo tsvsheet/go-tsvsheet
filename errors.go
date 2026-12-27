@@ -6,6 +6,7 @@ import "github.com/tsvsheet/go-tsvsheet/internal/constants"
 const (
 	ErrSyntax       = constants.ErrSyntax
 	ErrDocTooLarge  = constants.ErrDocTooLarge
+	ErrCommentCell  = constants.ErrCommentCell
 	ErrInvalidValue = constants.ErrInvalidValue
 	ErrNotFound     = constants.ErrNotFound
 	ErrReadInput    = constants.ErrReadInput

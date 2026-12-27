@@ -140,3 +140,53 @@ func TestExplainShowsTheMetaClause(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "1 + 1 |@ named(Total)", trace.Formula)
 }
+
+// countingFetcher records how often it was asked.
+type countingFetcher struct {
+	asked *int
+	fixedFetcher
+}
+
+func (f countingFetcher) Fetch(url engine.ImportURL, accept engine.MediaType) (engine.FetchResult, error) {
+	*f.asked++
+	return f.fixedFetcher.Fetch(url, accept)
+}
+
+func TestTraceImport_NamesTheReasonForEachRefusal(t *testing.T) {
+	t.Parallel()
+
+	const reached = "https://example.test/data"
+	cases := map[string]struct {
+		want   string
+		result engine.FetchResult
+	}{
+		"handshake": {"text/html", engine.FetchResult{ContentType: "text/html", URL: reached, Body: []byte("1\n")}},
+		"body":      {"read input", engine.FetchResult{ContentType: "text/csv", URL: reached, Body: []byte("\"1\n")}},
+		"empty":     {"shape", engine.FetchResult{ContentType: "text/csv", URL: reached}},
+		"shape":     {"shape", engine.FetchResult{ContentType: "text/csv", URL: reached, Body: []byte("1,2\n")}},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			opts := engine.ComputeOptions{Fetcher: fixedFetcher{result: c.result}}
+			trace, err := engine.ExplainWith(parse(t, "=importcell(\"x\")\n"), engine.Address{}, opts)
+			require.NoError(t, err)
+			assert.Equal(t, "#IMPORT!", trace.Value)
+			require.Len(t, trace.Imports, 1)
+			assert.Equal(t, reached, trace.Imports[0].URL)
+			assert.Contains(t, trace.Imports[0].Error, c.want)
+		})
+	}
+}
+
+func TestTraceImport_DoesNotFetchAnErrorValue(t *testing.T) {
+	t.Parallel()
+
+	asked := 0
+	opts := engine.ComputeOptions{Fetcher: countingFetcher{asked: &asked}}
+	trace, err := engine.ExplainWith(parse(t, "=importcell(1/0)\n"), engine.Address{}, opts)
+	require.NoError(t, err)
+	assert.Equal(t, "#DIV/0!", trace.Value)
+	assert.Equal(t, []engine.TraceImport{{Source: "#DIV/0!", Error: "the source is an error value"}}, trace.Imports)
+	assert.Zero(t, asked)
+}

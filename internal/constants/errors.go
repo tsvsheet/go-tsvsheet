@@ -17,6 +17,7 @@ const (
 	ErrEditsBase    errs.Const = "edits base mismatch"
 	ErrEditsBlock   errs.Const = "invalid edits block"
 	ErrEditsOp      errs.Const = "unknown edits op"
+	ErrImport       errs.Const = "import refused"
 	ErrInvalidValue errs.Const = "invalid value"
 	ErrNotFound     errs.Const = "not found"
 	ErrReadInput    errs.Const = "failed to read input"

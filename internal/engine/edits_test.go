@@ -40,7 +40,9 @@ func TestRevisionDistinguishesDocuments(t *testing.T) {
 }
 
 func TestRevisionEqualForByteEqualDocuments(t *testing.T) {
-	assert.Equal(t, engine.Revision(parseDoc(t, "a\tb\n")), engine.Revision(parseDoc(t, "a\tb\n")))
+	edited, err := parseDoc(t, "a\tc\n").SetCell(engine.Address{Col: 1}, "b", engine.DefaultLimits())
+	require.NoError(t, err)
+	assert.Equal(t, engine.Revision(parseDoc(t, "a\tb\n")), engine.Revision(edited))
 }
 
 func TestApplyFoldsInOrder(t *testing.T) {

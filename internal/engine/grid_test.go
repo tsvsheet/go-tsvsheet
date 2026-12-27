@@ -276,3 +276,14 @@ func TestCrLineHoldsASplitCRLFAcrossReads(t *testing.T) {
 		})
 	}
 }
+
+func TestWriteTSV_RefusesACellThatWouldReadAsMoreCells(t *testing.T) {
+	t.Parallel()
+
+	for _, text := range []string{"a\tb", "a\nb", "a\rb"} {
+		var out strings.Builder
+		require.ErrorIs(t, engine.WriteTSV(&out, engine.Grid{{"x", text}}), constants.ErrInvalidValue, "%q", text)
+		assert.Empty(t, out.String())
+	}
+	require.ErrorIs(t, engine.WriteTSV(&strings.Builder{}, compute(t, "=char(9)\n")), constants.ErrInvalidValue)
+}

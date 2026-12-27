@@ -68,9 +68,22 @@ func sqrtPi(x floatVal) floatVal { return floatVal(math.Sqrt(float64(x) * math.P
 func toDegrees(radians floatVal) floatVal { return radians * 180 / floatVal(math.Pi) }
 func toRadians(degrees floatVal) floatVal { return degrees * floatVal(math.Pi) / 180 }
 
-// atan2Excel is ATAN2 in Excel's argument order (x, y), the reverse of Go's
-// math.Atan2(y, x).
-func atan2Excel(x, y floatVal) floatVal { return floatVal(math.Atan2(float64(y), float64(x))) }
+// fnAtan2 is ATAN2 in Excel's argument order (x, y), the reverse of Go's
+// math.Atan2(y, x). The origin has no angle: it is #DIV/0!.
+func fnAtan2(args []Value) Value {
+	x, bad := args[0].asNumber()
+	if bad.isError() {
+		return bad
+	}
+	y, bad := args[1].asNumber()
+	if bad.isError() {
+		return bad
+	}
+	if x == 0 && y == 0 {
+		return errorValue(ErrDiv)
+	}
+	return mathResult(floatVal(math.Atan2(y, x)))
+}
 
 // sign is -1, 0, or 1 by the sign of x.
 func sign(x floatVal) floatVal {
@@ -87,7 +100,9 @@ func sign(x floatVal) floatVal {
 // fnPi is the constant π (no arguments).
 func fnPi([]Value) Value { return numberValue(floatVal(math.Pi)) }
 
-// fnLog is log(x); a second argument sets the base (default 10).
+// fnLog is log(x); a second argument sets the base (default 10). Base 1 has no
+// logarithm, because its own is zero: it is #DIV/0!. A base that is not
+// positive has none either: it is #NUM!.
 func fnLog(args []Value) Value {
 	x, v := args[0].asNumber()
 	if v.isError() {
@@ -100,7 +115,24 @@ func fnLog(args []Value) Value {
 	if bv.isError() {
 		return bv
 	}
-	return mathResult(floatVal(math.Log(x) / math.Log(base)))
+	if base <= 0 {
+		return errorValue(ErrNum)
+	}
+	if base == 1 {
+		return errorValue(ErrDiv)
+	}
+	return mathResult(logOf(floatVal(x), floatVal(base)))
+}
+
+// logOf is the logarithm of x to a base. The quotient of two rounded logarithms
+// can miss a whole number by one bit, and INT would then lose a whole unit, so
+// a whole exponent that gives x back is the answer.
+func logOf(x, base floatVal) floatVal {
+	quotient := mLn(x) / mLn(base)
+	if whole := floatVal(math.Round(float64(quotient))); mPow(base, whole) == x {
+		return whole
+	}
+	return quotient
 }
 
 // fnQuotient is the integer part of a / b; a zero divisor is #DIV/0!.

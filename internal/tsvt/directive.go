@@ -174,6 +174,7 @@ func axisOf(name funcName) (Axis, error) {
 		return AxisRow, nil
 	case fnCols:
 		return AxisCol, nil
+	case fnRange, fnCount: // items, not axes
 	}
 	return 0, constants.ErrInvalidValue.With(nil,
 		"function", string(name), "hint", "a directive value selects an axis: rows(…) or cols(…)")

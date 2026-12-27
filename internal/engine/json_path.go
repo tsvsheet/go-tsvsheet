@@ -87,15 +87,16 @@ func walkPath(node jsonNode, steps []jsonStep) (jsonNode, bool) {
 	return node, true
 }
 
+// isArray reports whether the node is an array.
+func (n jsonNode) isArray() bool { return n.kind == jsonArray }
+
+// isObject reports whether the node is an object.
+func (n jsonNode) isObject() bool { return n.kind == jsonObject }
+
 // stepInto resolves one step against a node.
 func stepInto(node jsonNode, step jsonStep) (jsonNode, bool) {
 	if step.isIndex {
-		switch node.kind {
-		case jsonArray:
-		default:
-			return jsonNode{}, false
-		}
-		if step.index >= len(node.arr) {
+		if !node.isArray() || step.index >= len(node.arr) {
 			return jsonNode{}, false
 		}
 		return node.arr[step.index], true
@@ -105,9 +106,7 @@ func stepInto(node jsonNode, step jsonStep) (jsonNode, bool) {
 
 // memberValue is the value of an object's member by key.
 func memberValue(node jsonNode, key textVal) (jsonNode, bool) {
-	switch node.kind {
-	case jsonObject:
-	default:
+	if !node.isObject() {
 		return jsonNode{}, false
 	}
 	for _, m := range node.members {

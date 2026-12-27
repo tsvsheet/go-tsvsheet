@@ -107,7 +107,7 @@ func textComparisonTurnsOnCase(op tsvt.BinaryOp, left, right literalText) bool {
 // compareText applies a comparison operator to two strings by byte order, the
 // ordering the evaluator uses.
 func compareText(op tsvt.BinaryOp, left, right literalText) bool {
-	return applyOrder(op, rankOrder(strings.Compare(string(left), string(right))))
+	return stringOrder(op, textVal(left), textVal(right))
 }
 
 // rankOrder is how two operands rank: -1 when the left ranks below the right,
@@ -131,9 +131,10 @@ func applyOrder(op tsvt.BinaryOp, order rankOrder) bool {
 		return order <= 0
 	case tsvt.OpGt:
 		return order > 0
-	default: // tsvt.OpGe
-		return order >= 0
+	case tsvt.OpGe,
+		tsvt.OpAdd, tsvt.OpSub, tsvt.OpMul, tsvt.OpDiv, tsvt.OpPow, tsvt.OpCat: // not comparisons
 	}
+	return order >= 0
 }
 
 // literalText is the text of a quoted literal.

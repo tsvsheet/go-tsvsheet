@@ -56,7 +56,7 @@ func TestDate_Constructors(t *testing.T) {
 		"date(2026, 7, 14)":                         "2026-07-14",
 		"date(2026, 13, 1)":                         "2027-01-01", // month normalizes
 		"edate(date(2026, 7, 14), 2)":               "2026-09-14",
-		"edate(date(2026, 1, 31), 1)":               "2026-03-03", // Feb overflow, like Go
+		"edate(date(2026, 1, 31), 1)":               "2026-02-28", // the month end, as in Excel
 		"eomonth(date(2026, 2, 10), 0)":             "2026-02-28",
 		"days(date(2026, 7, 14), date(2026, 7, 4))": "10",
 		`datevalue("2020-06-15")`:                   "2020-06-15",

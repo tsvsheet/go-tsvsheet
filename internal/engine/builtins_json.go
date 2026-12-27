@@ -87,9 +87,9 @@ func jsonScalar(node jsonNode) Value {
 		return jsonNumberValue(textVal(node.str))
 	case jsonString:
 		return stringValue(textVal(node.str))
-	default: // a container
-		return stringValue(textVal(renderJSON(node)))
+	case jsonArray, jsonObject:
 	}
+	return stringValue(textVal(renderJSON(node)))
 }
 
 // jsonNumberValue parses a JSON number literal; one that overflows a float is
@@ -128,9 +128,9 @@ func typeNameOf(kind jsonKind) string {
 		return "string"
 	case jsonArray:
 		return "array"
-	default: // jsonObject
-		return "object"
+	case jsonObject:
 	}
+	return "object"
 }
 
 // fnJSONLen is an array's element count or an object's member count; a scalar
@@ -148,9 +148,9 @@ func fnJSONLen(args []Value) Value {
 		return numberValue(floatVal(len(at.arr)))
 	case jsonObject:
 		return numberValue(floatVal(len(at.members)))
-	default:
-		return errorValue(ErrValue)
+	case jsonNull, jsonBool, jsonNumber, jsonString:
 	}
+	return errorValue(ErrValue)
 }
 
 // fnJSONKeys spills an object's keys in document order as a column; a
@@ -164,9 +164,7 @@ func fnJSONKeys(args []Value) Value {
 	if !found {
 		return errorValue(ErrNA)
 	}
-	switch at.kind {
-	case jsonObject:
-	default:
+	if !at.isObject() {
 		return errorValue(ErrValue)
 	}
 	if len(at.members) == 0 {
@@ -215,9 +213,9 @@ func jsonFromValue(v Value) jsonNode {
 		return jsonNode{kind: jsonBool, isTrue: v.num != 0}
 	case kindEmpty:
 		return jsonNode{kind: jsonNull}
-	default: // kindString, kindDate
-		return jsonNode{kind: jsonString, str: v.String()}
+	case kindString, kindDate, kindArray, kindError:
 	}
+	return jsonNode{kind: jsonString, str: v.String()}
 }
 
 // setPath returns node with value written at steps (immutably — the input
@@ -236,12 +234,7 @@ func setPath(node jsonNode, steps []jsonStep, value jsonNode) (jsonNode, Value) 
 // the last element is #N/A (indices never extend an array).
 func setIndex(node jsonNode, steps []jsonStep, value jsonNode) (jsonNode, Value) {
 	i := steps[0].index
-	switch node.kind {
-	case jsonArray:
-	default:
-		return jsonNode{}, errorValue(ErrNA)
-	}
-	if i >= len(node.arr) {
+	if !node.isArray() || i >= len(node.arr) {
 		return jsonNode{}, errorValue(ErrNA)
 	}
 	child, bad := setPath(node.arr[i], steps[1:], value)
@@ -256,9 +249,7 @@ func setIndex(node jsonNode, steps []jsonStep, value jsonNode) (jsonNode, Value)
 // setKey writes through an object key, materializing a missing key as an
 // appended empty object; keying into a non-object is #N/A.
 func setKey(node jsonNode, steps []jsonStep, value jsonNode) (jsonNode, Value) {
-	switch node.kind {
-	case jsonObject:
-	default:
+	if !node.isObject() {
 		return jsonNode{}, errorValue(ErrNA)
 	}
 	members := append([]jsonMember(nil), node.members...)
