@@ -2,9 +2,30 @@ package engine
 
 import "github.com/tsvsheet/go-tsvsheet/internal/tsvt"
 
+// maxDepth is how many evaluations may be open inside each other. Every nested
+// operand opens one, and so does a reference to a cell that is not computed yet,
+// so the count covers a deep formula, a long chain of cells, and a chain of
+// deep formulas alike. Go ends the whole process when a stack passes its
+// ceiling, and no caller can recover from that, so the engine refuses first.
+//
+// One level takes up to 13 KB of stack on a 64-bit computer, so the limit stays
+// below a quarter of the 1 GB that Go allows, and below the 250 MB that it allows
+// on a 32-bit computer.
+const maxDepth = 1 << 14
+
 // eval evaluates a §11 expression to a Value; error values propagate strictly
-// (ADR 0003 rule 3), left operand first.
+// (ADR 0003 rule 3), left operand first. An evaluation nested deeper than
+// maxDepth is #LIMIT!.
 func (r resolver) eval(expr tsvt.Expr) Value {
+	if r.comp.depth >= maxDepth {
+		return errorValue(ErrLimit)
+	}
+	r.comp.depth++
+	return r.evalNode(expr)
+}
+
+// evalNode evaluates one expression node, one level below its parent.
+func (r resolver) evalNode(expr tsvt.Expr) Value {
 	switch e := expr.(type) {
 	case tsvt.Number:
 		return value(textVal(e.Text))

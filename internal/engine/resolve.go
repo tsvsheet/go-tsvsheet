@@ -15,7 +15,9 @@ import (
 // re-roll each pass yet reproduce for a fixed clock (there is one engine, R1, so
 // its dependency-order draw sequence is the semantics); it is a shared pointer
 // because the computer is copied by value. tick is the injected recompute-pass
-// ordinal read by tick()/frame().
+// ordinal read by tick()/frame(). depth counts the evaluations that are open
+// around this one: each level hands its own copy of the computer to the next.
+// isSettled marks a computer whose long chains are already computed (chain.go).
 type computer struct {
 	env     embedEnv
 	now     time.Time
@@ -26,6 +28,9 @@ type computer struct {
 	sheet   Sheet
 	limits  Limits
 	tick    Tick
+	depth   int
+
+	isSettled bool
 }
 
 // newComputer builds a computer sized to the sheet, with the pass clock, the
@@ -70,6 +75,9 @@ func (c computer) read(row rowIndex, col colIndex) Value {
 	case phaseVisiting:
 		return errorValue(ErrCirc)
 	case phaseUnvisited:
+	}
+	if c.isDeep() {
+		return c.settled(Address{Row: int(row), Col: int(col)}).read(row, col)
 	}
 	if !c.memo.admit(row, col) {
 		return errorValue(ErrLimit) // over the touched budget: refused BEFORE any fetch

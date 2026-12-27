@@ -79,7 +79,7 @@ func (c computer) child(sub Sheet, path Path, inputs []Value) computer {
 		args:     inputs,
 		visiting: withPath(c.env.visiting, path),
 	}
-	next.limits, next.fetcher, next.tick = c.limits, c.fetcher, c.tick
+	next.limits, next.fetcher, next.tick, next.depth = c.limits, c.fetcher, c.tick, c.depth
 	return next
 }
 

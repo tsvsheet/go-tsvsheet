@@ -245,3 +245,62 @@ func TestEveryErrorCodeIsAFormulaLiteral(t *testing.T) {
 		})
 	}
 }
+
+// TestValue_Kinds states how a caller tells the kinds of a result apart. The
+// text of a value does not say it: TRUE, 1 and #N/A can each be text.
+func TestValue_Kinds(t *testing.T) {
+	t.Parallel()
+
+	type kinds struct {
+		number   float64
+		isNumber bool
+		isTrue   bool
+		isError  bool
+	}
+	for src, want := range map[string]kinds{
+		"TRUE": {isTrue: true}, "FALSE": {}, "1=1": {isTrue: true}, `"TRUE"`: {}, `""`: {}, "A1": {},
+		"1": {number: 1, isNumber: true}, "0": {isNumber: true}, "today()": {},
+		"#N/A": {isError: true}, "1/0": {isError: true}, `"#N/A"`: {}, `rept("x",10^9)`: {isError: true},
+		"sequence(2)": {number: 1, isNumber: true}, "sort(TRUE)": {isTrue: true},
+	} {
+		expr, err := engine.CompileExpr([]byte(src))
+		require.NoError(t, err)
+		v := expr.Eval(engine.Grid{{""}}, engine.ComputeOptions{})
+		number, isNumber := v.Number()
+		assert.Equal(t, want.isNumber, isNumber, src)
+		assert.Equal(t, want.isTrue, v.IsTrue(), src)
+		assert.Equal(t, want.isError, v.IsError(), src)
+		if want.isNumber {
+			assert.InDelta(t, want.number, number, 0, src)
+		}
+	}
+}
+
+// TestParseValue_ReadsALiteralCell states what the text of a cell counts as: the
+// spellings that only a programming language calls a number are text.
+func TestParseValue_ReadsALiteralCell(t *testing.T) {
+	t.Parallel()
+
+	for text, want := range map[engine.CellText]float64{"1": 1, "-2.50": -2.5, "+4": 4, "1e3": 1000, ".5": 0.5} {
+		number, ok := engine.ParseValue(text).Number()
+		assert.True(t, ok, text)
+		assert.InDelta(t, want, number, 0, text)
+	}
+	for _, text := range []engine.CellText{"", "nan", "inf", "0x1p4", "1_0", "1e999", " 3", "x", "TRUE", "2026-01-02", "#N/A"} {
+		_, ok := engine.ParseValue(text).Number()
+		assert.False(t, ok, text)
+		assert.False(t, engine.ParseValue(text).IsTrue(), text)
+		assert.Equal(t, text == "#N/A", engine.ParseValue(text).IsError(), text)
+		assert.Equal(t, string(text), engine.FormatValue(engine.ParseValue(text)))
+	}
+}
+
+// TestValue_ErrorInAnArray states that an array counts as its top-left value.
+func TestValue_ErrorInAnArray(t *testing.T) {
+	t.Parallel()
+
+	expr, err := engine.CompileExpr([]byte("transpose(A1:B1)"))
+	require.NoError(t, err)
+	assert.True(t, expr.Eval(engine.Grid{{"#N/A", "1"}}, engine.ComputeOptions{}).IsError())
+	assert.False(t, expr.Eval(engine.Grid{{"1", "#N/A"}}, engine.ComputeOptions{}).IsError())
+}

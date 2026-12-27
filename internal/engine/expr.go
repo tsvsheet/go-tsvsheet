@@ -39,7 +39,7 @@ func CompileExpr(src []byte) (Expr, error) {
 // as in a compute pass — Eval and ComputeWith share the pass computer. Evaluation failures are error values, not Go
 // errors.
 func (e Expr) Eval(g Grid, opts ComputeOptions) Value {
-	return resolver{comp: passComputer(literalSheet(g), opts)}.eval(e.expr)
+	return NewPass(opts).Eval(e, g)
 }
 
 // literalSheet wraps a value grid as a sheet of literal cells — the sheet a

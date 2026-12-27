@@ -85,10 +85,10 @@ func TestParseAddress_ColumnOverflow(t *testing.T) {
 func TestMaxColumnMagnitudeIsTheLastAddressableColumn(t *testing.T) {
 	t.Parallel()
 
-	if strconv.IntSize == 64 {
+	if last := int64(1<<40 - 1); strconv.IntSize == 64 {
 		got, err := engine.ParseAddress(engine.AddressText("EFWFSWHTP1"))
 		require.NoError(t, err)
-		assert.Equal(t, engine.Address{Row: 0, Col: 1<<40 - 1}, got)
+		assert.Equal(t, engine.Address{Row: 0, Col: int(last)}, got)
 	}
 	_, err := engine.ParseAddress(engine.AddressText("EFWFSWHTQ1"))
 	assert.ErrorIs(t, err, constants.ErrInvalidValue)

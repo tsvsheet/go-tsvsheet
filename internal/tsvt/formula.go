@@ -1,11 +1,5 @@
 package tsvt
 
-import (
-	"github.com/antlr4-go/antlr/v4"
-
-	grammar "github.com/tsvsheet/go-tsvsheet/internal/grammar"
-)
-
 // FormulaText is the source of a single formula expression — the part of a
 // spreadsheet cell after its leading `=`.
 type FormulaText string
@@ -17,19 +11,10 @@ type FormulaText string
 // tail a syntax error, so the A1 spreadsheet model compiles each `=formula`
 // cell without a hand-written parser. An absent clause is the zero MetaClause.
 func ParseFormula(src FormulaText) (Expr, MetaClause, error) {
-	collector := &errorCollector{sink: &errorSink{}}
-
-	lexer := grammar.NewTsvsheetLexer(antlr.NewInputStream(string(src)))
-	lexer.RemoveErrorListeners()
-	lexer.AddErrorListener(collector)
-
-	parser := grammar.NewTsvsheetParser(antlr.NewCommonTokenStream(lexer, antlr.TokenDefaultChannel))
-	parser.RemoveErrorListeners()
-	parser.AddErrorListener(collector)
-
+	parser, sink := newParser(source(src))
 	formula := parser.Formula()
-	if collector.sink.err != nil {
-		return nil, MetaClause{}, collector.sink.err
+	if sink.err != nil {
+		return nil, MetaClause{}, sink.err
 	}
 	expr, err := buildExpr(formula.Expression())
 	if err != nil {

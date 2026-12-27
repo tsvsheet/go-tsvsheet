@@ -12,10 +12,7 @@ package tsvt
 import (
 	"strings"
 
-	"github.com/antlr4-go/antlr/v4"
-
 	"github.com/tsvsheet/go-tsvsheet/internal/constants"
-	grammar "github.com/tsvsheet/go-tsvsheet/internal/grammar"
 )
 
 // ValueText is the text of one directive value: `rows(range(20:31), count(3))`.
@@ -93,7 +90,7 @@ const (
 // name the other axis, a descending span, a zero count — is
 // constants.ErrInvalidValue.
 func ParseDirectiveValue(src ValueText) (DirectiveValue, error) {
-	parser, sink := newValueParser(src)
+	parser, sink := newParser(source(src))
 	tree := parser.DirectiveValue()
 	if sink.err != nil {
 		return DirectiveValue{}, adviseSyntax(src, sink.err)
@@ -107,23 +104,6 @@ func ParseDirectiveValue(src ValueText) (DirectiveValue, error) {
 		return DirectiveValue{}, err
 	}
 	return DirectiveValue{Axis: axis, Items: items}, nil
-}
-
-// newValueParser builds a parser over one directive value with the default
-// error listeners replaced by a collector, so a syntax error becomes
-// constants.ErrSyntax instead of a message printed to stderr.
-func newValueParser(src ValueText) (*grammar.TsvsheetParser, *errorSink) {
-	collector := &errorCollector{sink: &errorSink{}}
-
-	lexer := grammar.NewTsvsheetLexer(antlr.NewInputStream(string(src)))
-	lexer.RemoveErrorListeners()
-	lexer.AddErrorListener(collector)
-
-	parser := grammar.NewTsvsheetParser(antlr.NewCommonTokenStream(lexer, antlr.TokenDefaultChannel))
-	parser.RemoveErrorListeners()
-	parser.AddErrorListener(collector)
-
-	return parser, collector.sink
 }
 
 // adviseSyntax attaches the spelling the language wanted to a syntax error,

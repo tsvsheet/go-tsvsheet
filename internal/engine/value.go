@@ -147,6 +147,29 @@ func value(raw textVal) Value {
 	return stringValue(raw)
 }
 
+// ParseValue is the value that a sheet reads from the text of a literal cell: a
+// decimal number, an error value, empty, or text. A literal cell has no boolean
+// and no date, so TRUE and 2026-01-02 are text.
+func ParseValue(text CellText) Value { return value(textVal(text)) }
+
+// IsTrue reports whether the value is the boolean TRUE. The number 1 and the
+// text TRUE are other values. An array reduces to its top-left value.
+func (v Value) IsTrue() bool {
+	top := v.scalar()
+	return top.kind == kindBool && top.num != 0
+}
+
+// IsError reports whether the value is an error value, such as #N/A. The text
+// "#N/A" that a formula writes is not. An array reduces to its top-left value.
+func (v Value) IsError() bool { return v.scalar().isError() }
+
+// Number is the value as a number. isNumber is false for each other kind,
+// booleans and dates included. An array reduces to its top-left value.
+func (v Value) Number() (number float64, isNumber bool) {
+	top := v.scalar()
+	return top.num, top.kind == kindNumber
+}
+
 // isErrorCode reports whether raw is one of the error values.
 func isErrorCode(raw textVal) bool {
 	switch ErrorValue(raw) {

@@ -18,3 +18,19 @@ type Expr = engine.Expr
 // propagation, volatile functions from opts.At, Limits enforcement, and
 // Loader/Fetcher gating — returning error values, never Go errors.
 func CompileExpr(src []byte) (Expr, error) { return engine.CompileExpr(src) }
+
+// Pass evaluates many bare expressions as one compute pass, as if each were a
+// cell of the same sheet: each random function takes the next draw instead of
+// the first one again. A Pass is for one goroutine.
+type Pass = engine.Pass
+
+// NewPass starts a pass with the options of ComputeWith. Its Eval has the
+// semantics of Expr.Eval.
+func NewPass(opts ComputeOptions) Pass { return engine.NewPass(opts) }
+
+// ParseValue is the value that a sheet reads from the text of a literal cell: a
+// decimal number, an error value, empty, or text.
+func ParseValue(text CellText) Value { return engine.ParseValue(text) }
+
+// CellText is the text of one cell.
+type CellText = engine.CellText

@@ -13,9 +13,17 @@ type Span struct {
 // contains reports whether the span's rectangle covers at, normalising the
 // corners so an unordered range (e.g. B2:A1) still matches.
 func (sp Span) contains(at Address) boolResult {
-	inRows := at.Row >= min(sp.From.Row, sp.To.Row) && at.Row <= max(sp.From.Row, sp.To.Row)
-	inCols := at.Col >= min(sp.From.Col, sp.To.Col) && at.Col <= max(sp.From.Col, sp.To.Col)
+	from, to := sp.corners()
+	inRows := at.Row >= from.Row && at.Row <= to.Row
+	inCols := at.Col >= from.Col && at.Col <= to.Col
 	return boolResult(inRows && inCols)
+}
+
+// corners are the span's top-left and bottom-right cells, however the range was
+// written.
+func (sp Span) corners() (from, to Address) {
+	return Address{Row: min(sp.From.Row, sp.To.Row), Col: min(sp.From.Col, sp.To.Col)},
+		Address{Row: max(sp.From.Row, sp.To.Row), Col: max(sp.From.Col, sp.To.Col)}
 }
 
 // Precedents returns what the formula at `at` reads, as resolved spans: its cell

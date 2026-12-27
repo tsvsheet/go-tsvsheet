@@ -251,7 +251,8 @@ func TestPasteIntoSpanAreaNeverWrapsOnMultiplication(t *testing.T) {
 
 	s := parse(t, "1\n")
 	limits := engine.Limits{ResultCells: 10, GridDim: math.MaxInt, ResultBytes: 100}
-	wide := span(0, 0, 3037000499, 3037000499) // 3037000500^2 wraps negative in int64
+	edge := int(math.Sqrt(math.MaxInt)) // (edge+1)^2 wraps negative at either int size
+	wide := span(0, 0, edge, edge)
 	done := make(chan error, 1)
 	go func() {
 		_, err := s.PasteInto(wide, addr(0, 0), block([]string{"a"}), limits)

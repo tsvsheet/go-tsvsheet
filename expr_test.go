@@ -263,3 +263,19 @@ func TestCompileExprRefusesAMetaClause(t *testing.T) {
 	require.ErrorIs(t, err, tsvsheet.ErrSyntax)
 	assert.Contains(t, err.Error(), "bare expression has none")
 }
+
+// TestPass_IsPublic states the two entry points a program needs to evaluate
+// expressions over rows of its own: a pass, and the value of a literal cell.
+func TestPass_IsPublic(t *testing.T) {
+	t.Parallel()
+
+	expr, err := tsvsheet.CompileExpr([]byte("A1>1"))
+	require.NoError(t, err)
+	pass := tsvsheet.NewPass(tsvsheet.ComputeOptions{})
+	assert.True(t, pass.Eval(expr, tsvsheet.Grid{{"2"}}).IsTrue())
+	assert.False(t, pass.Eval(expr, tsvsheet.Grid{{"1"}}).IsTrue())
+
+	number, isNumber := tsvsheet.ParseValue("2.5").Number()
+	assert.True(t, isNumber)
+	assert.InDelta(t, 2.5, number, 0)
+}
