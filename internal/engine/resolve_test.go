@@ -259,6 +259,22 @@ func TestCompute_OutOfGrid(t *testing.T) {
 	assert.Equal(t, string(engine.ErrRef), formula1(t, "sum(A5:A9)")) // rows past the grid
 }
 
+// TestCompute_AMissingCellReadsTheSameEveryTime reads a cell outside the sheet
+// more than once in one pass.
+func TestCompute_AMissingCellReadsTheSameEveryTime(t *testing.T) {
+	t.Parallel()
+
+	got := compute(t, "=Z9\t=Z9\t=iferror(Z9,1)+iferror(Z9,2)\n")
+	assert.Equal(t, engine.Grid{{"#REF!", "#REF!", "3"}}, got)
+}
+
+func TestCompute_ARangeOfOneCellIsThatCell(t *testing.T) {
+	t.Parallel()
+
+	got := compute(t, "5\t=A1:A1+1\t=sum(A1:A1)\t=A1:B1+1\n")
+	assert.Equal(t, engine.Grid{{"5", "6", "5", "#VALUE!"}}, got)
+}
+
 func TestCompute_ErrorPropagation(t *testing.T) {
 	t.Parallel()
 

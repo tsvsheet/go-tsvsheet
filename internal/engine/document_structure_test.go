@@ -111,6 +111,18 @@ func TestStructuralEdit_KeepsTheViewOnTheLinesItNamed(t *testing.T) {
 	}
 }
 
+// TestStructuralEdit_OneColumnPastTheWidestChangesNothing covers the first
+// column that is not there, whose directives must stay where they are too.
+func TestStructuralEdit_OneColumnPastTheWidestChangesNothing(t *testing.T) {
+	t.Parallel()
+
+	const src = "#.hide\tcols(range(D:E))\na\tb\nc\n"
+	doc, past := parseDoc(t, src), engine.Address{Col: 2}
+	assert.Equal(t, src, string(doc.DeleteCol(past).Text()))
+	assert.Equal(t, src, string(doc.DuplicateCol(past).Text()))
+	assert.Equal(t, src, string(doc.DuplicateRow(engine.Address{Row: 2}).Text()))
+}
+
 func TestStructuralEdit_NegativePositionsChangeNothing(t *testing.T) {
 	t.Parallel()
 

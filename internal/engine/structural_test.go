@@ -1,6 +1,9 @@
 package engine_test
 
 import (
+	"iter"
+	"math/rand/v2"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -94,6 +97,7 @@ func TestDeleteRow_OutOfRangeIsNoOp(t *testing.T) {
 
 	s := parse(t, "1\n=A1\n")
 	assert.Equal(t, s.Source(), s.DeleteRow(addr(9, 0)).Source())
+	assert.Equal(t, s.Source(), s.DeleteRow(addr(2, 0)).Source()) // the first row past the last
 	assert.Equal(t, s.Source(), s.DeleteRow(addr(-1, 0)).Source())
 }
 
@@ -121,6 +125,67 @@ func TestDeleteCol_OutOfRangeIsNoOp(t *testing.T) {
 
 	s := parse(t, "1\t=A1\n")
 	assert.Equal(t, s.Source(), s.DeleteCol(addr(0, 9)).Source())
+	assert.Equal(t, s.Source(), s.DeleteCol(addr(0, -1)).Source())
+
+	// The first column past the widest row, which a formula may still name.
+	named := parse(t, "=C1\t=sum(C1:D1)\n")
+	assert.Equal(t, named.Source(), named.DeleteCol(addr(0, 2)).Source())
+}
+
+func TestDeleteCol_KeepsARowThatLosesItsOnlyCell(t *testing.T) {
+	t.Parallel()
+
+	got := parse(t, "a\nb\tc\n").DeleteCol(addr(0, 0))
+	assert.Equal(t, engine.Grid{{""}, {"c"}}, got.Source())
+}
+
+// TestInsert_ChangesNoValue proves that a line inserted anywhere moves the values
+// of the sheet and changes none, whichever cells the formulas read.
+func TestInsert_ChangesNoValue(t *testing.T) {
+	t.Parallel()
+
+	const size = 4
+	rng := rand.New(rand.NewPCG(3, 4))
+	ref := func() string { return string(rune('A'+rng.IntN(size))) + strconv.Itoa(1+rng.IntN(size)) }
+	for range 300 {
+		var src strings.Builder
+		for range size {
+			for range size {
+				if rng.IntN(3) == 0 {
+					src.WriteString("=sum(" + ref() + ":" + ref() + ")-" + ref())
+				} else {
+					src.WriteString(strconv.Itoa(rng.IntN(9)))
+				}
+				src.WriteString("\t")
+			}
+			src.WriteString("\n")
+		}
+		s, at := parse(t, src.String()), rng.IntN(size+1)
+		before, below, right := s.Compute(), s.InsertRow(addr(at, 0)).Compute(), s.InsertCol(addr(0, at)).Compute()
+		for r, c := range allCells(size) {
+			assert.Equal(t, before[r][c], below[movedPast(r, at)][c], "row %d into\n%s", at, src.String())
+			assert.Equal(t, before[r][c], right[r][movedPast(c, at)], "column %d into\n%s", at, src.String())
+		}
+	}
+}
+
+// allCells yields the row and column of every cell of a square.
+func allCells(size int) iter.Seq2[int, int] {
+	return func(yield func(int, int) bool) {
+		for i := range size * size {
+			if !yield(i/size, i%size) {
+				return
+			}
+		}
+	}
+}
+
+// movedPast is where a line is after an insertion before at.
+func movedPast(line, at int) int {
+	if line >= at {
+		return line + 1
+	}
+	return line
 }
 
 func TestStructuralEdits_RaggedRowsAndAllNodeForms(t *testing.T) {
@@ -231,6 +296,7 @@ func TestShiftNeverMintsAnUnaddressableReference(t *testing.T) {
 
 	cells := got.Source()[0]
 	assert.Contains(t, cells, "=#REF!", "the point reference shifted past the bound collapses")
+	assert.Contains(t, cells, "=sum(#REF!)", "and so does the range of which one end is shifted past it")
 	for _, cell := range cells {
 		assert.NotContains(t, cell, "EFWFSWHTQ", "no cell may hold the unparseable spelling")
 	}

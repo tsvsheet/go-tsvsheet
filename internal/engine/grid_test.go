@@ -63,6 +63,20 @@ func TestReadTSV_Empty(t *testing.T) {
 	assert.Empty(t, g)
 }
 
+// TestReadTSV_KeepsTheShortestLines covers a last line of one character without
+// a line end, and a CRLF as the last two bytes.
+func TestReadTSV_KeepsTheShortestLines(t *testing.T) {
+	t.Parallel()
+
+	for src, want := range map[string]engine.Grid{
+		"a\nb": {{"a"}, {"b"}}, "7": {{"7"}}, "a\r\n": {{"a"}}, "a\rb": {{"a"}, {"b"}},
+	} {
+		g, err := engine.ReadTSV(strings.NewReader(src))
+		require.NoError(t, err)
+		assert.Equal(t, want, g, "%q", src)
+	}
+}
+
 // failingReader always errors, exercising the ReadTSV scan-error path.
 type failingReader struct{}
 
@@ -84,6 +98,10 @@ func TestWriteTSV(t *testing.T) {
 	var b strings.Builder
 	require.NoError(t, engine.WriteTSV(&b, engine.Grid{{"a", "b"}, {"1", "2"}}))
 	assert.Equal(t, "a\tb\n1\t2\n", b.String())
+
+	b.Reset()
+	require.NoError(t, engine.WriteTSV(&b, engine.Grid{{"a"}, {}, {"b"}}))
+	assert.Equal(t, "a\n\nb\n", b.String(), "a row without cells is a blank line")
 }
 
 // failingWriter errors after n successful bytes, exercising the WriteTSV error

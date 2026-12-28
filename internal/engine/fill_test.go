@@ -58,6 +58,20 @@ func TestFill_MixedPinsShiftPerAxis(t *testing.T) {
 	assert.Equal(t, "=C$1 + $A3", sourceAt(t, got, 2, 2))
 }
 
+// TestFill_WritesOnlyTheParenthesesAFormulaNeeds fills formulas whose operators
+// already group the way they are nested, and some whose parentheses do the work.
+func TestFill_WritesOnlyTheParenthesesAFormulaNeeds(t *testing.T) {
+	t.Parallel()
+
+	for written, want := range map[string]string{
+		"=A1^A1^2": "=B1 ^ B1 ^ 2", "=(A1^A1)^2": "=(B1 ^ B1) ^ 2",
+		"=--A1": "=--B1", "=A1%%": "=B1%%", "=-(A1+1)": "=-(B1 + 1)",
+		"=A1-1-2": "=B1 - 1 - 2", "=A1-(1-2)": "=B1 - (1 - 2)", "=A1/2*3": "=B1 / 2 * 3",
+	} {
+		assert.Equal(t, want, sourceAt(t, parse(t, written+"\n").Fill(addr(0, 0), span(0, 1, 0, 1)), 0, 1))
+	}
+}
+
 func TestFill_OffGridBecomesRefError(t *testing.T) {
 	t.Parallel()
 
@@ -94,6 +108,20 @@ func TestFill_LiteralAndEmptySources(t *testing.T) {
 
 	assert.Equal(t, "hello", sourceAt(t, lit, 0, 1))
 	assert.Equal(t, "", sourceAt(t, cleared, 0, 1))
+	for _, past := range []engine.Address{addr(1, 0), addr(0, 2)} { // the first row and column beyond
+		assert.Equal(t, "", sourceAt(t, s.Fill(past, span(0, 1, 0, 1)), 0, 1))
+	}
+}
+
+// TestFill_ARangeIsLostWithEitherEnd fills a range of which one end is pinned
+// and the other leaves the grid.
+func TestFill_ARangeIsLostWithEitherEnd(t *testing.T) {
+	t.Parallel()
+
+	for _, written := range []string{"=sum(A$1:A1)", "=sum(A1:A$2)"} {
+		s := parse(t, "1\n2\t"+written+"\n")
+		assert.Equal(t, "=sum(#REF!)", sourceAt(t, s.Fill(addr(1, 1), span(0, 1, 0, 1)), 0, 1), written)
+	}
 }
 
 func TestFill_SourceInsideSpanIsSkipped(t *testing.T) {

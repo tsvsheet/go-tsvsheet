@@ -166,6 +166,26 @@ func TestPasteInto_SpanBeyondTheLimitIsRejected(t *testing.T) {
 	assert.ErrorIs(t, err, constants.ErrInvalidValue)
 }
 
+// TestPasteInto_ASpanIsMeasuredFromItsOwnCorner tiles spans away from the first
+// row and column, whose sizes are not told by their last cells.
+func TestPasteInto_ASpanIsMeasuredFromItsOwnCorner(t *testing.T) {
+	t.Parallel()
+
+	// The spans reach the last row and column of the grid and fill the budget.
+	limits := engine.Limits{ResultCells: 6, GridDim: 8, ResultBytes: 100}
+	down, err := parse(
+		t,
+		"1\n",
+	).PasteInto(span(2, 7, 7, 7), addr(0, 0), block([]string{"a"}, []string{"b"}, []string{"c"}), limits)
+	require.NoError(t, err)
+	right, err := parse(t, "1\n").PasteInto(span(7, 2, 7, 7), addr(0, 0), block([]string{"a", "b", "c"}), limits)
+	require.NoError(t, err)
+	for i, want := range []string{"a", "b", "c", "a", "b", "c"} {
+		assert.Equal(t, want, sourceAt(t, down, 2+i, 7))
+		assert.Equal(t, want, sourceAt(t, right, 7, 2+i))
+	}
+}
+
 func TestPasteInto_EmptyBlockNeverTiles(t *testing.T) {
 	t.Parallel()
 

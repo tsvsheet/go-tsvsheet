@@ -1,9 +1,12 @@
 package engine_test
 
 import (
+	"fmt"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/tsvsheet/go-tsvsheet/internal/engine"
 )
@@ -58,5 +61,38 @@ func TestFinancial_NpvAtMinusOneHundredPercent(t *testing.T) {
 			t.Parallel()
 			assert.Equal(t, want, formula1(t, expr))
 		})
+	}
+}
+
+// balanceAfter pays an annuity off period by period, as its definition says:
+// each period adds the interest, and the payment comes before it (due 1) or
+// after it (due 0). Excel counts what is received as positive.
+func balanceAfter(rate float64, periods int, payment, present float64, due int) float64 {
+	balance := present
+	for range periods {
+		balance = (balance+payment*float64(due))*(1+rate) + payment*float64(1-due)
+	}
+	return balance
+}
+
+// TestFinancial_AnnuityBalances checks PMT, FV and PV against that schedule, with
+// each of their arguments in use: at the end, the balance and the future value
+// cancel out.
+func TestFinancial_AnnuityBalances(t *testing.T) {
+	t.Parallel()
+
+	const periods, payment, present, future = 12, -150.0, 1000.0, 250.0
+	for _, rate := range []float64{0, 0.02} {
+		for due := range 2 {
+			call := func(name string, third, fourth float64) float64 {
+				expr := fmt.Sprintf("%s(%v, %d, %v, %v, %d)", name, rate, periods, third, fourth, due)
+				value, err := strconv.ParseFloat(formula1(t, expr), 64)
+				require.NoError(t, err, expr)
+				return value
+			}
+			assert.InDelta(t, -future, balanceAfter(rate, periods, call("pmt", present, future), present, due), 1e-6)
+			assert.InDelta(t, -call("fv", payment, present), balanceAfter(rate, periods, payment, present, due), 1e-6)
+			assert.InDelta(t, -future, balanceAfter(rate, periods, payment, call("pv", payment, future), due), 1e-6)
+		}
 	}
 }

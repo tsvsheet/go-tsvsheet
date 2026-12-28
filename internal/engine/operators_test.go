@@ -47,6 +47,7 @@ func TestOperators_ModIsExactAtEveryMagnitude(t *testing.T) {
 
 	cases := map[string]string{
 		"mod(10^21,7)": "6", "mod(-10^21,7)": "1", "mod(-3,2)": "1", "mod(3,-2)": "-1", "mod(-3,-2)": "-1",
+		"mod(0.5,2)": "0.5", "mod(-0.5,2)": "1.5", "mod(0.5,-2)": "-1.5", "mod(0.75,0.5)": "0.25", "mod(-0.75,0.5)": "0.25",
 		"mod(6,-3)": "0", "mod(6,3)": "0", "mod(-6,3)": "0", "mod(5.5,2)": "1.5", "mod(5,0)": "#DIV/0!", "mod(1,10^300)": "1",
 	}
 	for expr, want := range cases {

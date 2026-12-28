@@ -163,6 +163,58 @@ func TestDeleteDropsAnEmptiedCount(t *testing.T) {
 	assert.Empty(t, tail.Items, "and the same at the far edge")
 }
 
+// selectedOf lists the positions that one item names in an axis of a size.
+func selectedOf(v DirectiveValue, size Offset) []Offset {
+	var selected []Offset
+	for _, item := range v.Items {
+		first, last := Offset(1), item.Count
+		if item.Count < 0 {
+			first, last = size+item.Count+1, size
+		}
+		if item.Kind == ItemRange {
+			first, last = item.Spans[0].First, item.Spans[0].Last
+		}
+		for at := first; at <= last; at++ {
+			selected = append(selected, at)
+		}
+	}
+	return selected
+}
+
+// TestEdits_KeepExactlyTheLinesASelectionNamed makes every edit of an axis of
+// five lines, and follows each line that a range or a count named to its new
+// position.
+func TestEdits_KeepExactlyTheLinesASelectionNamed(t *testing.T) {
+	t.Parallel()
+
+	const size = 5
+	var values []DirectiveValue
+	for first := Offset(1); first <= size; first++ {
+		for last := first; last <= size; last++ {
+			spans := []Span{{First: first, Last: last}}
+			values = append(values, DirectiveValue{Items: []Item{{Kind: ItemRange, Spans: spans}}})
+		}
+		values = append(values, DirectiveValue{Items: []Item{{Kind: ItemCount, Count: first}}},
+			DirectiveValue{Items: []Item{{Kind: ItemCount, Count: -first}}})
+	}
+	for _, v := range values {
+		for at := Offset(1); at <= size; at++ {
+			var kept, moved []Offset
+			for _, line := range selectedOf(v, size) {
+				if line != at {
+					kept = append(kept, deleteFirst(line, at))
+				}
+				moved = append(moved, shiftFor(line, at, 1))
+			}
+			deleted := v.Delete(Deletion{At: at, Size: size})
+			assert.Equal(t, kept, selectedOf(deleted, size-1), "%s without %d", v.Render(), at)
+			inserted := v.Insert(Insertion{At: at, Size: size})
+			assert.Subset(t, selectedOf(inserted, size+1), moved, "%s with a line at %d", v.Render(), at)
+			assert.LessOrEqual(t, len(selectedOf(inserted, size+1)), len(moved)+1)
+		}
+	}
+}
+
 // TestEditsPreserveGroupingAndOrder proves the rule a rewrite must not break:
 // endpoints move, and nothing else does. Overlapping spans are not merged and
 // items are not reordered, because canonical means one spelling per value, not

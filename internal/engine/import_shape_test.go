@@ -134,6 +134,22 @@ func TestImportOversizeRejected(t *testing.T) {
 	}
 }
 
+// TestImport_FillsTheCellBudget proves that a result as large as the budget is
+// in it, a range of a single row included.
+func TestImport_FillsTheCellBudget(t *testing.T) {
+	t.Parallel()
+
+	tight := engine.Limits{ResultCells: 2, GridDim: 20_000, ResultBytes: 64 << 10}
+	for src, body := range map[string]string{
+		"=importrow(\"u\")\n":    "a\tb\n",
+		"=importcolumn(\"u\")\n": "a\nb\n",
+		"=importrange(\"u\")\n":  "a\tb\n",
+	} {
+		grid := importGrid(t, src, echoFetcher{body: []byte(body)}, tight)
+		assert.Equal(t, "a", cellAt(t, grid, 0, 0), src)
+	}
+}
+
 // TestShapeImportRefusesAMismatchRatherThanSalvagingIt pins ADR 0006 §4. An
 // import that quietly took the first cell of a wrong-shaped payload would put
 // data in the sheet that the sheet never asked for, and the author would have

@@ -147,3 +147,33 @@ func TestAComparisonWithANumberInAnySpellingIsJudged(t *testing.T) {
 		assert.Len(t, engine.Check(sheet), 1, "%s is a plain comparison in Excel", formula)
 	}
 }
+
+func TestABooleanComparisonIsJudgedOnlyWhereItsAnswerIsDecidable(t *testing.T) {
+	// Each of these has the same answer under both rules, or an operand whose
+	// value no literal states, so there is nothing to tell anybody.
+	for formula, want := range map[string]string{
+		`=TRUE>-1`: "TRUE", `=-1<TRUE`: "TRUE", `=TRUE=-1`: "FALSE",
+		`=TRUE=FALSE`: "FALSE", `=FALSE=FALSE`: "TRUE", `=1<2`: "TRUE",
+	} {
+		sheet, err := engine.Parse([]byte(formula))
+		require.NoError(t, err)
+
+		assert.Empty(t, engine.Check(sheet), formula)
+		assert.Equal(t, want, sheet.Compute()[0][0], formula)
+	}
+	for _, formula := range []string{`=FALSE=B1`, `=B1=FALSE`, `=FALSE<B1`} {
+		sheet, err := engine.Parse([]byte(formula + "\t0"))
+		require.NoError(t, err)
+
+		assert.Empty(t, engine.Check(sheet), formula)
+	}
+}
+
+func TestFalseComparedWithANumberFoldsToZero(t *testing.T) {
+	for formula, want := range map[string]string{`=FALSE=0`: "TRUE", `=FALSE<1`: "TRUE", `=FALSE>0`: "FALSE"} {
+		value, messages := checkOne(t, formula)
+
+		assert.Equal(t, want, value, formula)
+		requireOneNoting(t, messages, "Excel orders every boolean")
+	}
+}

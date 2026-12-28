@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/tsvsheet/go-tsvsheet/internal/engine"
 )
@@ -33,6 +34,23 @@ func TestSpill_BlockedByOccupiedCellIsSpillError(t *testing.T) {
 
 // TestSpill_AnchorCellDoesNotBlockItself states the anchor rule: the formula's
 // own cell is the spill's first target and never counts as an occupant.
+// TestSpill_OnlyTheCellsOfTheResultBlockIt puts text on every side of an array:
+// in its last cells it blocks the spill, and next to it it does not.
+func TestSpill_OnlyTheCellsOfTheResultBlockIt(t *testing.T) {
+	t.Parallel()
+
+	for at, want := range map[engine.Address]string{
+		addr(4, 4): "#SPILL!", addr(4, 2): "#SPILL!", addr(2, 4): "#SPILL!", addr(3, 3): "#SPILL!",
+		addr(0, 0): "1", addr(1, 2): "1", addr(2, 1): "1", addr(1, 1): "1", addr(5, 2): "1", addr(2, 5): "1", addr(5, 5): "1",
+	} {
+		s, err := parse(t, "\n").Set(addr(2, 2), "=sequence(3,3)", engine.DefaultLimits())
+		require.NoError(t, err)
+		s, err = s.Set(at, "x", engine.DefaultLimits())
+		require.NoError(t, err)
+		assert.Equal(t, want, s.Compute()[2][2], at.String())
+	}
+}
+
 func TestSpill_AnchorCellDoesNotBlockItself(t *testing.T) {
 	t.Parallel()
 

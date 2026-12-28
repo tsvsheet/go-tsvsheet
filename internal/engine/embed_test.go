@@ -124,6 +124,30 @@ func TestEmbed_CycleIsCirc(t *testing.T) {
 	assert.Equal(t, "#CIRC!", cellAt(t, g, 0, 0))
 }
 
+// TestEmbed_ACycleIsRefusedWhereItCloses proves that a cycle is seen the first
+// time a sheet comes back, whether or not the root sheet is part of it.
+func TestEmbed_ACycleIsRefusedWhereItCloses(t *testing.T) {
+	t.Parallel()
+
+	sheets := map[string]string{
+		"root": "=sheet(\"a\")\n", "a": "=output(sheet(\"b\"))\n", "b": "=output(sheet(\"a\"))\n",
+		"self": "=output(sheet(\"self\"))\n",
+	}
+	for base, want := range map[string][]engine.Path{"root": {"a", "b", "a"}, "self": {"self"}} {
+		var loaded []engine.Path
+		load := memLoader(sheets)
+		g := parse(t, sheets[base]).ComputeWith(engine.ComputeOptions{
+			Base: engine.Path(base),
+			Loader: func(from, path engine.Path) (engine.Sheet, engine.Path, error) {
+				loaded = append(loaded, path)
+				return load(from, path)
+			},
+		})
+		assert.Equal(t, "#CIRC!", cellAt(t, g, 0, 0), base)
+		assert.Equal(t, want, loaded, base)
+	}
+}
+
 func TestEmbed_CheckAcceptsBuiltins(t *testing.T) {
 	t.Parallel()
 
@@ -160,6 +184,13 @@ func TestEmbeddedGrid_NotAnEmbed(t *testing.T) {
 	assert.False(t, litOK) // a literal
 	_, _, refOK := s.EmbeddedGrid(addr(0, 1), engine.ComputeOptions{})
 	assert.False(t, refOK) // a formula, but not a SHEET call
+	call, err := engine.Parse([]byte("=upper(\"child\")\n"))
+	require.NoError(t, err)
+	_, _, callOK := call.EmbeddedGrid(
+		addr(0, 0),
+		engine.ComputeOptions{Loader: memLoader(map[string]string{"child": "1\n"})},
+	)
+	assert.False(t, callOK) // a call, but not of SHEET
 	_, _, offOK := s.EmbeddedGrid(addr(9, 9), engine.ComputeOptions{})
 	assert.False(t, offOK) // off the grid
 }

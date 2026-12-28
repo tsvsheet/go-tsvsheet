@@ -101,6 +101,9 @@ func TestDocument_DuplicateRowSplicesMarker(t *testing.T) {
 	got := doc.DuplicateRow(engine.Address{Row: 0, Col: 0})
 	assert.Equal(t, "=1*2\n# tail\n=1 * 2\n5\n", string(got.Text()))
 
+	between := parseDoc(t, "a\n# one\nb\n# two\nc\n").DuplicateRow(engine.Address{Row: 0, Col: 0})
+	assert.Equal(t, "a\n# one\na\nb\n# two\nc\n", string(between.Text()))
+
 	noop := doc.DuplicateRow(engine.Address{Row: 9, Col: 0})
 	assert.Equal(t, string(doc.Text()), string(noop.Text()))
 }

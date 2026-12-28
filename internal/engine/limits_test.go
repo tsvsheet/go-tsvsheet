@@ -19,6 +19,8 @@ func TestDefaultLimits_Values(t *testing.T) {
 	assert.Equal(t, 1_000_000, l.GridDim)
 	assert.Equal(t, 1<<20, l.ResultBytes)
 	assert.Equal(t, 5_000_000, l.SpanCells)
+	assert.Equal(t, 5_000_000, l.ResidentCells)
+	assert.Equal(t, 5_000_000, l.TouchedCells)
 }
 
 func TestBrowserLimits_Values(t *testing.T) {
@@ -29,6 +31,8 @@ func TestBrowserLimits_Values(t *testing.T) {
 	assert.Equal(t, 20_000, l.GridDim)
 	assert.Equal(t, 64<<10, l.ResultBytes)
 	assert.Equal(t, 1_000_000, l.SpanCells)
+	assert.Equal(t, 100_000, l.ResidentCells)
+	assert.Equal(t, 100_000, l.TouchedCells)
 }
 
 // computeWithCell parses src, computes it with the injected limits, and returns
@@ -176,6 +180,38 @@ func TestSet_HonorsInjectedGridLimit(t *testing.T) {
 	require.NoError(t, err)
 	_, err = s.Set(engine.Address{Row: 5, Col: 0}, "x", tiny)
 	assert.ErrorIs(t, err, constants.ErrInvalidValue)
+	_, err = s.Set(engine.Address{Col: 4}, "x", tiny)
+	require.NoError(t, err)
+	_, err = s.Set(engine.Address{Col: 5}, "x", tiny)
+	assert.ErrorIs(t, err, constants.ErrInvalidValue)
+}
+
+// TestBudgets_AreFilledExactly covers the largest rectangle inside each budget
+// and the smallest outside, whichever way it lies.
+func TestBudgets_AreFilledExactly(t *testing.T) {
+	t.Parallel()
+
+	limits := engine.Limits{ResultCells: 4, GridDim: 10, ResultBytes: 100, SpanCells: 1}
+	for formula, want := range map[string]string{
+		"sequence(4)": "1", "sequence(1,4)": "1", "sequence(2,2)": "1",
+		"sequence(5)": "#LIMIT!", "sequence(1,5)": "#LIMIT!", "sequence(3,2)": "#LIMIT!",
+		"sum(B6:B6)": "7", "sum(B6:B7)": "#LIMIT!", "sum(B6:C6)": "#LIMIT!",
+	} {
+		assert.Equal(t, want, computeWithCell(t, "="+formula+"\n\n\n\n\n\t7\n", limits), formula)
+	}
+}
+
+// TestSafeMagnitude_IsTheLargestIntegerTaken covers both ends of the range that
+// a number may have where a whole number is wanted.
+func TestSafeMagnitude_IsTheLargestIntegerTaken(t *testing.T) {
+	t.Parallel()
+
+	for formula, want := range map[string]string{
+		"randbetween(2^40,2^40)": "1099511627776", "randbetween(-2^40,-2^40)": "-1099511627776",
+		"randbetween(2^40+1,2^40+1)": "#NUM!", "randbetween(-2^40-1,-2^40-1)": "#NUM!",
+	} {
+		assert.Equal(t, want, formula1(t, formula), formula)
+	}
 }
 
 // TestMaxSafeMagnitudeRefusesWhatIntegerArithmeticCannotCarry pins the guard

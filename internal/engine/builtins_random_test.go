@@ -63,6 +63,8 @@ func TestRandbetween(t *testing.T) {
 
 	cases := map[string]struct{ expr, want string }{
 		"hi below lo":    {"randbetween(6, 1)", "#NUM!"},
+		"lo too large":   {"randbetween(-10^30, 1)", "#NUM!"},
+		"hi too large":   {"randbetween(1, 10^30)", "#NUM!"},
 		"non-numeric lo": {"randbetween(\"x\", 6)", "#VALUE!"},
 		"non-numeric hi": {"randbetween(1, \"y\")", "#VALUE!"},
 		"one argument":   {"randbetween(1)", "#VALUE!"},

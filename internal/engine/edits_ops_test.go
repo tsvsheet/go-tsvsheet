@@ -177,6 +177,9 @@ func TestApplyFillHonoursTheGridLimit(t *testing.T) {
 	for name, edit := range map[string]string{
 		"rows": "fill\tA1\tA1:A99\n",
 		"cols": "fill\tA1\tA1:CZ1\n",
+		// The first row and the first column outside, 0-based index 10.
+		"row 11":   "fill\tA1\tA11:A11\n",
+		"column K": "fill\tA1\tK1:K1\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			doc := parseDoc(t, "1\n")
@@ -193,6 +196,14 @@ func TestApplyFillWithinTheGridLimitProceeds(t *testing.T) {
 	out, err := engine.Apply(parseDoc(t, "7\n"), parseEdits(t, "fill\tA1\tA1:A3\n"), limits)
 	require.NoError(t, err)
 	assert.Equal(t, "7\n7\n7\n", string(out.Text()))
+
+	// The last row and column inside, and a span away from the first column whose
+	// cells are exactly the budget.
+	limits.ResultCells = 4
+	for _, target := range []string{"A10:B10", "J1:J2", "I9:J10"} {
+		_, err := engine.Apply(parseDoc(t, "7\n"), parseEdits(t, "fill\tA1\t"+target+"\n"), limits)
+		assert.NoError(t, err, target)
+	}
 }
 
 // TestParseEditsLastBaseWins pins the metadata rule for a repeated key, and

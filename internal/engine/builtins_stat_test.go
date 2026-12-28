@@ -15,6 +15,9 @@ func TestStat_Aggregates(t *testing.T) {
 		"median(1, 2, 3, 4)":      "2.5", // even
 		"median(1, 5, 2)":         "2",   // odd
 		"mode(1, 2, 2, 3)":        "2",
+		"mode(1, 2, 2, 1)":        "2", // the first value to reach the highest count
+		"var(1, 3)":               "2", // two values are the smallest sample
+		"varp(3)":                 "0", // one value is the smallest population
 		"stdev(2, 4, 6)":          "2",
 		"stdevp(2, 4, 6)":         "1.63299316185545",
 		"var(2, 4, 6)":            "4",

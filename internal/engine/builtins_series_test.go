@@ -88,6 +88,18 @@ func TestSeries_SpanTruncatesToInteger(t *testing.T) {
 	assert.Equal(t, "2.5", cellAt(t, g, 2, 1))
 }
 
+// TestSeries_AWindowOfOneIsTheValueItself covers the smallest window there is.
+func TestSeries_AWindowOfOneIsTheValueItself(t *testing.T) {
+	t.Parallel()
+
+	for _, name := range []string{"movingavg", "ema", "rollingmin", "rollingmax"} {
+		g := compute(t, "3\t="+name+"(A1:A2, 1)\n5\n")
+		assert.Equal(t, "3", cellAt(t, g, 0, 1), name)
+		assert.Equal(t, "5", cellAt(t, g, 1, 1), name)
+		assert.Equal(t, string(engine.ErrNum), cellAt(t, compute(t, "3\t="+name+"(A1:A2, 0)\n5\n"), 0, 1), name)
+	}
+}
+
 func TestSeries_BooleansCoerceInTheSeries(t *testing.T) {
 	t.Parallel()
 

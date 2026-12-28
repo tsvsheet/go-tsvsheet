@@ -208,6 +208,20 @@ func TestReaderAppliesTheOptionDefaults(t *testing.T) {
 	assert.Equal(t, gridOracle(src), got)
 }
 
+// TestReadRows_EndsAtTheDeclaredSize reads a source that holds more bytes than
+// its index covers, from the first block and from a later one.
+func TestReadRows_EndsAtTheDeclaredSize(t *testing.T) {
+	t.Parallel()
+
+	const src, size = "a\nb\ncd\nmore\n", 5
+	opts := index.Options{Split: splitTerminators, IsComment: isComment, Stride: 1}
+	ix, err := index.Scan(strings.NewReader(src), size, opts)
+	require.NoError(t, err)
+	got, err := index.NewRowReader(strings.NewReader(src), size, ix, opts, 1<<20).ReadRows(0, 10)
+	require.NoError(t, err)
+	assert.Equal(t, [][]string{{"a"}, {"b"}, {"c"}}, got)
+}
+
 // TestScanBlockCarriesTheExactPhysicalLine pins the checkpoint's carried line
 // number with a rule that is line-sensitive PAST line 1 (the shebang rule
 // is not, since a shebang line is never a data line, so any off-by-one in

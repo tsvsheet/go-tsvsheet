@@ -27,6 +27,7 @@ func TestJSON_GetScalarsMapIntoTheValueModel(t *testing.T) {
 		`jsonget(A1, "b[0]")`: "TRUE", // boolean
 		`jsonget(A1, "b[1]")`: "",     // null → empty
 		`jsonget(A1, "b[2]")`: "2.5",  // number in an array
+		`jsonget(A1, "b[3]")`: "#N/A", // the first index past the end
 		`jsonget(A1, "c.d")`:  "x",    // nested string
 		`jsonget(A1, "e")`:    "",     // empty string
 	}

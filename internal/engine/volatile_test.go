@@ -88,6 +88,8 @@ func TestVolatileSchedules_DerivedLegs(t *testing.T) {
 		"no argument":         "=volatile()\n",
 		"non-call argument":   "=volatile(A1)\n",
 		"non-isnow call":      "=volatile(abs(1))\n",
+		"another text call":   "=volatile(upper(\"noon\"))\n",
+		"no pattern":          "=volatile(isnow())\n",
 		"non-literal pattern": "=volatile(isnow(A1))\n",
 	} {
 		t.Run(name, func(t *testing.T) {

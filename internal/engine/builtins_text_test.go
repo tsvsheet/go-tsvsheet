@@ -18,11 +18,16 @@ func TestText_HappyPaths(t *testing.T) {
 		`trim("  a   b  ")`:                  "a b",
 		`clean(concat("a", char(7), "b"))`:   "ab",
 		`left("hello", 3)`:                   "hel",
-		`left("hello")`:                      "h",  // default length 1
+		`left("hello")`:                      "h", // default length 1
+		`left("hi", 0)`:                      "",
+		`right("hi", 0)`:                     "",
 		`left("hi", 9)`:                      "hi", // clamp
 		`right("hello", 2)`:                  "lo",
 		`mid("hello", 2, 3)`:                 "ell",
 		`mid("hi", 1, 9)`:                    "hi", // clamp
+		`mid("hi", 1, 0)`:                    "",
+		`rept("ab", 0)`:                      "",
+		`code(char(1))`:                      "1",
 		`rept("ab", 3)`:                      "ababab",
 		`exact("A", "A")`:                    "TRUE",
 		`exact("A", "a")`:                    "FALSE",
@@ -145,4 +150,17 @@ func TestText_CharactersAreCharacters(t *testing.T) {
 			assert.Equal(t, want, formula1(t, expr))
 		})
 	}
+}
+
+// TestRept_FillsTheByteBudget proves that a result as long as the budget is in
+// it, and that an empty text has no length however often it repeats.
+func TestRept_FillsTheByteBudget(t *testing.T) {
+	t.Parallel()
+
+	limits := engine.DefaultLimits()
+	limits.ResultBytes = 8
+	assert.Equal(t, "abababab", computeWithCell(t, `=rept("ab",4)`+"\n", limits))
+	assert.Equal(t, "#LIMIT!", computeWithCell(t, `=rept("ab",5)`+"\n", limits))
+	assert.Equal(t, "#LIMIT!", computeWithCell(t, `=rept("a",9)`+"\n", limits))
+	assert.Empty(t, computeWithCell(t, `=rept("",9)`+"\n", limits))
 }

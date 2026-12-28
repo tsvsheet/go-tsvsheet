@@ -32,6 +32,13 @@ func TestComputeRowsEvaluatesTheWindowUnderTheTouchedBudget(t *testing.T) {
 	assert.Equal(t, engine.Grid{{"30", "30"}, {"x", "60"}}, got,
 		"formulas compute with lazy dependency reads; literals verbatim")
 
+	const reads = "7\n=B1\t=A9\t=A2\n"
+	_, windowed = open(t, reads, limits)
+	got, err = windowed.ComputeRows(1, 1, engine.ComputeOptions{Limits: limits})
+	require.NoError(t, err)
+	assert.Equal(t, parse(t, reads).Compute()[1:], got,
+		"past the end of a row, and past the last row, a window reads what the whole sheet reads")
+
 	starved := limits
 	starved.TouchedCells = 2
 	_, windowedStarved := open(t, src, starved)

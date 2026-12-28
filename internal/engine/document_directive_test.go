@@ -126,13 +126,18 @@ func TestDocumentDeletesShiftDirectives(t *testing.T) {
 // work in the middle of an unrelated operation.
 func TestShiftDirectiveLineLeavesAnUnreadableLineExactlyAsWritten(t *testing.T) {
 	t.Parallel()
-	const unreadable = "#.hide\tnonsense(\n"
-	doc, err := engine.ParseDocument([]byte(unreadable + "a\nb\n"))
-	require.NoError(t, err)
+	for _, unreadable := range []string{
+		"#.hide\tnonsense(\n",
+		"#.hide\trows(range(1:1))\theader\n", // a key without a value
+		"#.see\trows(range(1:1))\n",          // no key at all
+	} {
+		doc, err := engine.ParseDocument([]byte(unreadable + "a\nb\n"))
+		require.NoError(t, err)
 
-	edited := doc.InsertRow(engine.Address{})
+		edited := doc.InsertRow(engine.Address{})
 
-	assert.Contains(t, string(edited.Text()), unreadable, "the line survives the edit verbatim")
+		assert.Contains(t, string(edited.Text()), unreadable, "the line survives the edit verbatim")
+	}
 }
 
 // TestShiftDirectiveFieldKeepsAnUntouchedLineByteIdentical pins that an edit

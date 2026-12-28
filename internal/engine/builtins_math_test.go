@@ -40,6 +40,8 @@ func TestMath_HappyPaths(t *testing.T) {
 		"sign(-D1)":           "-1",
 		"sign(D1)":            "1",
 		"sign(D1 - D1)":       "0",
+		"sign(0.5)":           "1",
+		"sign(-0.5)":          "-1",
 		"int(3.9)":            "3",
 		"trunc(-3.9)":         "-3",
 		"sqrt(144)":           "12",

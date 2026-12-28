@@ -123,3 +123,22 @@ func (r failingReader) ReadAt(p []byte, off int64) (int, error) {
 
 // TestScanRefusals pins the two ErrScan shapes: the required injected rules
 // missing, and a source that fails mid-read — each the specific sentinel,
+
+func TestScanMark_ACapOfOneIsACap(t *testing.T) {
+	t.Parallel()
+
+	assert.Equal(t, []index.GridRow{0}, scanMarks(t, "|@\n", "|@", 1).Marked())
+	assert.True(t, scanMarks(t, "|@\n|@\n", "|@", 1).MarkedOverflowed())
+}
+
+// TestScan_CountsTheFormulasOfEveryField covers a formula after an empty field,
+// one that is only its marker, and a marker inside a text.
+func TestScan_CountsTheFormulasOfEveryField(t *testing.T) {
+	t.Parallel()
+
+	for src, want := range map[string]index.FormulaCount{
+		"\t=1\n": 1, "=1\t\t=2\n": 2, "=\n": 1, "a=1\t =2\n": 0, "\n": 0, "a\t=1": 1,
+	} {
+		assert.Equal(t, want, scanMarks(t, src, "", 0).Census().Formulas, "%q", src)
+	}
+}

@@ -32,6 +32,8 @@ func TestLookup_VlookupIndexMatch(t *testing.T) {
 		`match("Zoe", A1:A3)`:      string(engine.ErrNA),
 		`rows(A1:B3)`:              "3",
 		`columns(A1:B3)`:           "2",
+		`columns(A1:D1)`:           "4",
+		`rows(A1:D1)`:              "1",
 		`choose(2, "x", "y", "z")`: "y",
 		`index(A0:A0, 1, 1)`:       string(engine.ErrRef), // off-grid range
 	}
@@ -133,6 +135,8 @@ func TestLookup_AnErrorKeyIsTheResult(t *testing.T) {
 		`vlookup(na(),A1:D1,1)`: "#N/A",
 		`hlookup(1/0,A1:D1,1)`:  "#DIV/0!",
 		`match(3,C1:D1)`:        "1",
+		`hlookup(4,C1:D1,1)`:    "4",
+		`hlookup(4,C1:D1,0)`:    "#REF!",
 		`match(10^30,C1:D1)`:    "#N/A",
 		`index(C1:D1,1,10^30)`:  "#REF!",
 		`index(C1:D1,1,-10^30)`: "#REF!",

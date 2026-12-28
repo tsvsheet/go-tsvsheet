@@ -14,6 +14,7 @@ func TestFind_PositionsCountCharacters(t *testing.T) {
 
 	cases := map[string]string{
 		`find("b","éb")`: "2", `search("B","ééb")`: "3", `find("é","éaé",2)`: "3", `find("","é",2)`: "2",
+		`find("B","abB")`: "3", `search("B","abB")`: "2", `find("a","aa",1)`: "1", `search("x","aXx",2)`: "2",
 		`find("b","é",3)`: "#VALUE!", `find("a","éa",0)`: "#VALUE!",
 		`mid("ééb",find("b","ééb"),1)`: "b", `replace("ééb",find("b","ééb"),1,"c")`: "ééc",
 	}
