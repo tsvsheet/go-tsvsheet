@@ -113,6 +113,7 @@ func TestRandarray_Errors(t *testing.T) {
 
 func TestRandarray_DefaultsToOneColumn(t *testing.T) {
 	t.Parallel()
+	assert.Equal(t, "1", formula1(t, "count(randarray(1, 1))"), "the smallest array has one cell")
 	g := parse(t, "=randarray(2)\n\n\n").ComputeAt(fixedClock())
 	require.GreaterOrEqual(t, len(g), 2)
 	n, err := strconv.ParseFloat(g[0][0], 64)

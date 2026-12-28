@@ -42,6 +42,7 @@ func TestStat_Edges(t *testing.T) {
 
 	assert.Equal(t, string(engine.ErrNA), formula1(t, "mode(1, 2, 3)"))   // no repeat
 	assert.Equal(t, string(engine.ErrNum), formula1(t, "geomean(1, -4)")) // non-positive
+	assert.Equal(t, string(engine.ErrNum), formula1(t, "geomean(1, 0)"))
 	assert.Equal(t, string(engine.ErrNum), formula1(t, "large(1, 2, 9)")) // k out of range
 	assert.Equal(t, string(engine.ErrNum), formula1(t, "small(1, 2, 9)"))
 	assert.Equal(t, "0", formula1(t, "countblank(A2:C2)"))                   // row 2 is filled

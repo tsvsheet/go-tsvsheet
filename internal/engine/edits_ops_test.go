@@ -51,6 +51,8 @@ func TestParseEditsRejections(t *testing.T) {
 		"insertRow zero":        {src: "insertRow\t0\n", want: constants.ErrEditsAddress},
 		"insertRow negative":    {src: "insertRow\t-1\n", want: constants.ErrEditsAddress},
 		"insertCol digits":      {src: "insertCol\t5\n", want: constants.ErrEditsAddress},
+		"insertCol address":     {src: "insertCol\tB2\n", want: constants.ErrEditsAddress},
+		"insertCol empty":       {src: "insertCol\t\n", want: constants.ErrEditsAddress},
 		"insertCol lowercase":   {src: "insertCol\tc\n", want: constants.ErrEditsAddress},
 		"insertCol overflow":    {src: "insertCol\tZZZZZZZZZ\n", want: constants.ErrEditsAddress},
 		"setCell overflow col":  {src: "setCell\tZZZZZZZZZ1\t5\n", want: constants.ErrEditsAddress},

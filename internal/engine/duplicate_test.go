@@ -87,6 +87,10 @@ func TestDuplicateCol_OutOfRangeIsNoOp(t *testing.T) {
 	s := parse(t, "1\t2\n")
 	assert.Equal(t, s.Source(), s.DuplicateCol(addr(0, -1)).Source())
 	assert.Equal(t, s.Source(), s.DuplicateCol(addr(0, 9)).Source())
+
+	// The first column past the widest row, right of which a formula reads.
+	named := parse(t, "=D1\t2\n")
+	assert.Equal(t, named.Source(), named.DuplicateCol(addr(0, 2)).Source())
 }
 
 func TestDocument_DuplicateRowSplicesMarker(t *testing.T) {

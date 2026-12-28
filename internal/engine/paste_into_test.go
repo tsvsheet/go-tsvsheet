@@ -160,6 +160,8 @@ func TestPasteInto_SpanBeyondTheLimitIsRejected(t *testing.T) {
 	limits := engine.Limits{ResultCells: 100, GridDim: 4, ResultBytes: 100}
 	_, err := s.PasteInto(span(0, 0, 3, 4), addr(0, 0), block([]string{"a"}), limits)
 	assert.ErrorIs(t, err, constants.ErrInvalidValue)
+	_, err = s.PasteInto(span(0, 0, 4, 3), addr(0, 0), block([]string{"a"}), limits)
+	assert.ErrorIs(t, err, constants.ErrInvalidValue)
 	_, err = s.PasteInto(span(-1, 0, 0, 0), addr(0, 0), block([]string{"a"}), limits)
 	assert.ErrorIs(t, err, constants.ErrInvalidValue)
 	_, err = s.PasteInto(span(0, 0, 0, 0), addr(-1, 0), block([]string{"a"}), limits)
