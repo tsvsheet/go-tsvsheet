@@ -1,6 +1,8 @@
 package engine_test
 
 import (
+	"math/rand/v2"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -48,6 +50,7 @@ func TestASignOverAPowerIsAnnouncedWhereverItCanMatter(t *testing.T) {
 		`=-2^2`:   "-4",               // Excel: (-2)^2 = 4
 		`=-2^0.5`: "-1.4142135623731", // Excel: (-2)^0.5 = #NUM!
 		`=-3^4`:   "-81",
+		`=-2^2^1`: "-4", // Excel: ((-2)^2)^1 = 4
 	} {
 		value, announced := announcedFor(t, formula)
 
@@ -214,4 +217,82 @@ func TestTheProofRespectsParenthesesInsideTheExpression(t *testing.T) {
 
 	assert.Equal(t, "#NUM!", chained)
 	assert.False(t, announced, "every chain here is parenthesized, so Excel groups it the same way")
+}
+
+// twoReadings is one arithmetic expression as an author writes it, and the same
+// expression with every operation in parentheses the way Excel groups it.
+type twoReadings struct{ written, excel string }
+
+// randomReadings writes a random expression of numbers, signs, percents and
+// parentheses. depth is how many levels of parentheses it may still open.
+func randomReadings(rng *rand.Rand, depth int) twoReadings {
+	written := ""
+	operators := make([]string, rng.IntN(4))
+	operands := make([]string, len(operators)+1)
+	for i := range operands {
+		operand := randomOperand(rng, depth)
+		operands[i] = operand.excel
+		written += operand.written
+		if i < len(operators) {
+			operators[i] = []string{"^", "^", "^", "*", "/", "+", "-"}[rng.IntN(7)]
+			written += operators[i]
+		}
+	}
+	// Excel groups each level from the left, the power before the others.
+	for _, level := range []string{"^", "*/", "+-"} {
+		operands, operators = groupedLeft(operands, operators, level)
+	}
+	return twoReadings{written: written, excel: operands[0]}
+}
+
+// randomOperand writes a number or a parenthesized expression, with a sign or a
+// percent or neither. Excel applies the sign first.
+func randomOperand(rng *rand.Rand, depth int) twoReadings {
+	number := []string{"0", "1", "2", "3", "0.5", "200"}[rng.IntN(6)]
+	operand := twoReadings{written: number, excel: number}
+	if depth > 0 && rng.IntN(4) == 0 {
+		inner := randomReadings(rng, depth-1)
+		operand = twoReadings{written: "(" + inner.written + ")", excel: "(" + inner.excel + ")"}
+	}
+	if rng.IntN(3) == 0 {
+		operand = twoReadings{written: "-" + operand.written, excel: "(-" + operand.excel + ")"}
+	}
+	if rng.IntN(6) == 0 {
+		operand = twoReadings{written: operand.written + "%", excel: "(" + operand.excel + "%)"}
+	}
+	return operand
+}
+
+// groupedLeft joins the operands of each operator of one level, leftmost first.
+func groupedLeft(operands, operators []string, level string) (joined, rest []string) {
+	joined = []string{operands[0]}
+	for i, operator := range operators {
+		last := len(joined) - 1
+		if strings.Contains(level, operator) {
+			joined[last] = "(" + joined[last] + operator + operands[i+1] + ")"
+			continue
+		}
+		joined, rest = append(joined, operands[i+1]), append(rest, operator)
+	}
+	return joined, rest
+}
+
+// TestADivergenceIsAnnouncedExactlyWhereTheTwoReadingsDiffer computes random
+// expressions both ways in the sheet itself, and compares the answers with what
+// Check says.
+func TestADivergenceIsAnnouncedExactlyWhereTheTwoReadingsDiffer(t *testing.T) {
+	t.Parallel()
+
+	rng := rand.New(rand.NewPCG(1, 2))
+	seen := map[bool]int{}
+	for range 5_000 {
+		text := randomReadings(rng, 2)
+		ours, theirs := "("+text.written+")", text.excel
+		same := formula1(t, "iferror("+ours+"="+theirs+",and(iserror("+ours+"),iserror("+theirs+")))")
+		_, announced := announcedFor(t, "="+text.written)
+
+		require.Equal(t, same != "TRUE", announced, "=%s, which Excel reads as %s", text.written, theirs)
+		seen[announced]++
+	}
+	assert.Greater(t, min(seen[true], seen[false]), 500, "both answers were tested")
 }

@@ -115,13 +115,14 @@ func excelTree(expr tsvt.Expr) tsvt.Expr {
 // isPow reports whether op is the power operator.
 func isPow(op tsvt.BinaryOp) bool { return op == tsvt.OpPow }
 
-// signBindsTighter turns `-(x^y)` into `(-x)^y`, Excel's reading of `-x^y`.
+// signBindsTighter turns `-(x^y)` into `(-x)^y`, Excel's reading of `-x^y`. The
+// sign goes to the first operand of a chain: `-((x^y)^z)` is `((-x)^y)^z`.
 func signBindsTighter(node tsvt.Unary) tsvt.Expr {
 	power, isPower := node.X.(tsvt.Binary)
 	if !isPower || !isPow(power.Op) || power.IsGrouped {
 		return node
 	}
-	lifted := tsvt.Unary{Op: node.Op, X: power.Left}
+	lifted := signBindsTighter(tsvt.Unary{Op: node.Op, X: power.Left})
 	return groupsLeftward(tsvt.Binary{Op: tsvt.OpPow, Left: lifted, Right: power.Right, IsGrouped: node.IsGrouped})
 }
 
