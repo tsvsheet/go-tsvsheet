@@ -50,10 +50,11 @@ func TestURL_EncodeIsRFC3986(t *testing.T) {
 	t.Parallel()
 
 	cases := map[string]string{
-		`urlencode("a b/~")`: "a%20b%2F~", // space is %20, never "+"
-		`urlencode("é")`:     "%C3%A9",    // per UTF-8 byte
-		`urlencode("A9-._")`: "A9-._",     // the unreserved set passes through
-		`urlencode(5)`:       "5",         // numbers encode their text form
+		`urlencode("a b/~")`:            "a%20b%2F~",          // space is %20, never "+"
+		`urlencode("é")`:                "%C3%A9",             // per UTF-8 byte
+		`urlencode("AMZamz059-._~")`:    "AMZamz059-._~",      // the unreserved set passes through
+		`urlencode("@[` + "`" + `{/:")`: "%40%5B%60%7B%2F%3A", // the neighbors of its ranges do not
+		`urlencode(5)`:                  "5",                  // numbers encode their text form
 	}
 	for expr, want := range cases {
 		t.Run(expr, func(t *testing.T) {

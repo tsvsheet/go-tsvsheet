@@ -179,4 +179,17 @@ func TestParseEditsWithRefusesOverBudgetBatches(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, unbounded.Len(), bounded.Len())
 	assert.Equal(t, unbounded.Text(), bounded.Text())
+
+	_, err = engine.ParseEditsWith(src, engine.Limits{ResidentCells: 1})
+	require.NoError(t, err, "a batch as large as the budget is in it")
+}
+
+// TestApplyReadsABaseOnlyFromTheBaseLine proves that no other metadata names the
+// revision, and that a base line without one names none.
+func TestApplyReadsABaseOnlyFromTheBaseLine(t *testing.T) {
+	t.Parallel()
+
+	for _, line := range []string{"#.author\tsomeone", "#.base", "# base\tsomeone"} {
+		assert.Equal(t, "2\n", applied(t, "1\n", line+"\nsetCell\tA1\t2\n"), line)
+	}
 }

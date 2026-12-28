@@ -21,6 +21,8 @@ func TestStat_Aggregates(t *testing.T) {
 		"varp(2, 4, 6)":           "2.66666666666667",
 		"geomean(1, 4, 16)":       "4",
 		"large(5, 1, 3, 2, 4, 2)": "4", // 2nd largest of {5,1,3,2,4}
+		"large(5, 1, 3, 2, 4, 5)": "1", // the last rank there is
+		"small(5, 1, 3, 2, 4, 5)": "5",
 		"small(5, 1, 3, 2, 1)":    "1", // smallest
 		"counta(A2:C2)":           "3", // filled cells (data row 2)
 	}
