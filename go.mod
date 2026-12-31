@@ -6,7 +6,7 @@ require (
 	github.com/antlr4-go/antlr/v4 v4.13.1
 	github.com/gomatic/go-error v0.3.19
 	github.com/stretchr/testify v1.12.1
-	github.com/tsvsheet/go-isnow v0.1.13
+	github.com/tsvsheet/go-isnow v0.1.14
 )
 
 require (
